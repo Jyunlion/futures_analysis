@@ -14,10 +14,15 @@ from futures_research.paths import CONTRACTS
 from futures_research.signals import (
     average_of,
     basis_discount,
+    equal_weight,
     foreign_position,
     foreign_spot_buying,
     margin_deleveraging,
     month_turn,
+    panic_rebound,
+    put_call_open_interest,
+    revenue_acceleration,
+    strong_currency,
     us_semiconductor_momentum,
     volatility_target,
 )
@@ -220,3 +225,47 @@ def test_month_turn_decides_one_day_ahead() -> None:
     held = target.filter(pl.col("target") == 1.0)["date"].to_list()
     decisions = [date(2020, 1, 30), date(2020, 1, 31), date(2020, 2, 1), date(2020, 2, 2)]
     assert [day for day in held if day >= date(2020, 1, 30) and day < date(2020, 2, 6)] == decisions
+
+
+def test_put_call_open_interest_follows_the_ratio_not_the_price() -> None:
+    days = pl.date_range(date(2020, 1, 1), date(2020, 3, 31), eager=True)
+    puts = [100] * (len(days) - 1) + [150]
+    totals = pl.DataFrame({"date": days, "put_open_interest": puts, "call_open_interest": [100] * len(days)})
+    target = put_call_open_interest(pl.DataFrame({"date": days}), totals)["target"]
+    assert target[-1] == 1.0
+    assert target[:-1].sum() == 0.0
+
+
+def test_panic_rebound_invests_only_after_volatility_jumps() -> None:
+    days = pl.date_range(date(2020, 1, 1), date(2021, 3, 31), eager=True)
+    calm = [0.001 * (-1) ** index for index in range(len(days))]
+    returns = [*calm[:-5], -0.05, 0.05, -0.05, 0.05, -0.05]
+    target = panic_rebound(pl.DataFrame({"date": days, "return": returns}))["target"]
+    assert target[-4:].to_list() == [1.0] * 4
+    assert target[:271].sum() == 0.0
+
+
+def test_strong_currency_needs_fewer_twd_per_dollar_and_skips_missing_quotes() -> None:
+    days = pl.date_range(date(2020, 1, 1), date(2020, 1, 25), eager=True)
+    price = [32.0] * 22 + [0.0, 31.0, 33.0]
+    quotes = pl.DataFrame({"date": days, "spot_buy": price, "spot_sell": price})
+    target = strong_currency(pl.DataFrame({"date": days}), quotes)["target"]
+    assert target[-4:].to_list() == [0.0, 0.0, 1.0, 0.0]
+
+
+def test_revenue_is_unknown_before_the_legal_deadline() -> None:
+    months = pl.date_range(date(2018, 1, 1), date(2020, 1, 1), "1mo", eager=True)
+    revenue = pl.DataFrame({"date": months, "revenue": [100] * (len(months) - 1) + [200]})
+    days = pl.date_range(date(2020, 1, 8), date(2020, 1, 11), eager=True)
+    target = revenue_acceleration(pl.DataFrame({"date": days}), revenue)["target"]
+    assert target.to_list() == [0.0, 0.0, 1.0, 1.0]
+
+
+def test_equal_weight_waits_for_half_of_the_signals() -> None:
+    days = [date(2020, 1, day) for day in (1, 2, 3, 4)]
+    early = pl.DataFrame({"date": days, "target": [1.0, 1.0, 0.0, 1.0]})
+    late = pl.DataFrame({"date": days, "target": [0.0, 0.0, 1.0, 0.0]})
+    later = pl.DataFrame({"date": days, "target": [0.0, 0.0, 0.0, 1.0]})
+    combined = equal_weight([early, late, later])
+    assert combined["date"].to_list() == days[2:]
+    assert combined["target"].to_list() == pytest.approx([0.5, 2 / 3])
