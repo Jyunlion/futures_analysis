@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -46,12 +47,16 @@ func TestFetchStopsAfterRepeatedBlocks(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		calls++
 		w.WriteHeader(http.StatusTooManyRequests)
+		_, _ = w.Write([]byte("hourly quota reached"))
 	}))
 	defer server.Close()
 	var slept []time.Duration
 	_, err := newClient(server.URL, &slept).Fetch(context.Background(), Query{Dataset: "x"})
 	if !errors.Is(err, polite.ErrBlocked) || calls != 3 {
 		t.Fatalf("calls=%d err=%v", calls, err)
+	}
+	if !strings.Contains(err.Error(), "hourly quota reached") {
+		t.Fatalf("expected the remote explanation, got %v", err)
 	}
 }
 
