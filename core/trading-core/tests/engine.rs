@@ -207,6 +207,24 @@ fn stopped_direction_stays_out_until_signal_changes() {
 }
 
 #[test]
+fn stopped_direction_reopens_after_the_cooldown() {
+    let bars: Vec<Bar> = [10000.0, 10000.0, 9000.0, 9000.0, 9000.0, 9000.0, 9000.0]
+        .iter()
+        .enumerate()
+        .map(|(i, &p)| day(20240102 + i as i32, 202402, [p, p + 10.0, p - 10.0, p]))
+        .collect();
+    let config = Config {
+        max_trade_loss: 0.1,
+        reentry_cooldown_days: 2,
+        ..free()
+    };
+    let plan: BTreeMap<i32, f64> = bars.iter().map(|b| (b.date, 2.0)).collect();
+    let report = run(&bars, &plan, &config).unwrap();
+    let units: Vec<i64> = report.daily.iter().map(|d| d.units.signum()).collect();
+    assert_eq!(units, [0, 1, 0, 0, 0, 1, 1]);
+}
+
+#[test]
 fn rejects_bad_input() {
     let bar = day(20240102, 202402, flat(10000.0));
     assert!(run(&[bar, bar], &BTreeMap::new(), &free()).is_err());
