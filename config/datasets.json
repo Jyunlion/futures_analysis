@@ -16,6 +16,8 @@
     {"name": "us_sp500", "remote": "USStockPrice", "data_id": "^GSPC", "contract": "us_daily", "start_year": 1998, "chunk_years": 10},
     {"name": "us_sox", "remote": "USStockPrice", "data_id": "^SOX", "contract": "us_daily", "start_year": 1998, "chunk_years": 10},
     {"name": "us_vix", "remote": "USStockPrice", "data_id": "^VIX", "contract": "us_daily", "start_year": 1998, "chunk_years": 10},
-    {"name": "us_tsm", "remote": "USStockPrice", "data_id": "TSM", "contract": "us_daily", "start_year": 1998, "chunk_years": 10}
+    {"name": "us_tsm", "remote": "USStockPrice", "data_id": "TSM", "contract": "us_daily", "start_year": 1998, "chunk_years": 10},
+    {"name": "spot_institutional", "remote": "TaiwanStockTotalInstitutionalInvestors", "data_id": "", "contract": "spot_institutional", "start_year": 2004, "chunk_years": 10},
+    {"name": "margin_balance", "remote": "TaiwanStockTotalMarginPurchaseShortSale", "data_id": "", "contract": "margin_balance", "start_year": 2001, "chunk_years": 10}
   ]
 }

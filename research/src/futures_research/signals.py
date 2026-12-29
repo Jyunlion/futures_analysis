@@ -8,6 +8,7 @@ TARGET_VOLATILITY = 0.15
 VOLATILITY_WINDOW = 20
 MAX_LEVERAGE = 2.0
 REFERENCE_WINDOW = 60
+MONTH = 20
 FOREIGN_INVESTORS = "外資"
 
 Signal = Callable[[pl.DataFrame], pl.DataFrame]
@@ -54,6 +55,22 @@ def us_semiconductor_momentum(series: pl.DataFrame, index: pl.DataFrame | None =
     return long_when(joined, pl.col("move") > 0)
 
 
+def foreign_spot_buying(series: pl.DataFrame, flows: pl.DataFrame | None = None) -> pl.DataFrame:
+    source = load("spot_institutional", "spot_institutional") if flows is None else flows
+    net = source.filter(pl.col("investor") == "Foreign_Investor").select(
+        "date", (pl.col("buy") - pl.col("sell")).alias("net")
+    )
+    joined = series.select("date").join(net, on="date", how="left").sort("date")
+    return long_when(joined, pl.col("net").rolling_sum(MONTH) > 0)
+
+
+def margin_deleveraging(series: pl.DataFrame, balances: pl.DataFrame | None = None) -> pl.DataFrame:
+    source = load("margin_balance", "margin_balance") if balances is None else balances
+    margin = source.filter(pl.col("item") == "MarginPurchase").select("date", "balance")
+    joined = series.select("date").join(margin, on="date", how="left").sort("date")
+    return long_when(joined, pl.col("balance") < pl.col("balance").shift(MONTH))
+
+
 def average_of(*targets: pl.DataFrame) -> pl.DataFrame:
     combined = targets[0]
     for index, other in enumerate(targets[1:]):
@@ -73,5 +90,7 @@ SIGNALS: dict[str, Signal] = {
     "foreign_position": foreign_position,
     "basis_discount": basis_discount,
     "foreign_and_basis": foreign_and_basis,
+    "foreign_spot_buying": foreign_spot_buying,
+    "margin_deleveraging": margin_deleveraging,
     "us_semiconductor_momentum": us_semiconductor_momentum,
 }

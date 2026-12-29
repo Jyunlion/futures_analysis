@@ -1,0 +1,33 @@
+{
+  "name": "spot_institutional",
+  "timezone": "Asia/Taipei",
+  "date_format": "YYYY-MM-DD",
+  "note": "TWSE turnover by investor type in TWD. Dealer was split into Dealer_self and Dealer_Hedging later; Foreign_Investor excludes foreign dealers.",
+  "available": "20:00 Asia/Taipei on date",
+  "key": [
+    "date",
+    "investor"
+  ],
+  "columns": [
+    {
+      "source": "date",
+      "name": "date",
+      "type": "string"
+    },
+    {
+      "source": "name",
+      "name": "investor",
+      "type": "string"
+    },
+    {
+      "source": "buy",
+      "name": "buy",
+      "type": "int64"
+    },
+    {
+      "source": "sell",
+      "name": "sell",
+      "type": "int64"
+    }
+  ]
+}

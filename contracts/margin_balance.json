@@ -1,0 +1,33 @@
+{
+  "name": "margin_balance",
+  "timezone": "Asia/Taipei",
+  "date_format": "YYYY-MM-DD",
+  "note": "Market totals. MarginPurchase and ShortSale are in lots of 1000 shares, MarginPurchaseMoney in TWD.",
+  "available": "22:00 Asia/Taipei on date",
+  "key": [
+    "date",
+    "item"
+  ],
+  "columns": [
+    {
+      "source": "date",
+      "name": "date",
+      "type": "string"
+    },
+    {
+      "source": "name",
+      "name": "item",
+      "type": "string"
+    },
+    {
+      "source": "TodayBalance",
+      "name": "balance",
+      "type": "int64"
+    },
+    {
+      "source": "YesBalance",
+      "name": "previous_balance",
+      "type": "int64"
+    }
+  ]
+}
