@@ -1,0 +1,80 @@
+{
+  "name": "futures_market",
+  "timezone": "Asia/Taipei",
+  "date_format": "YYYY-MM-DD",
+  "note": "All TAIFEX futures from the exchange's own file, spread orders excluded. date is the TAIFEX business date; session after_market is the night session that starts 15:00 on the previous business day and ends 05:00, position is 08:45-13:45. Prices in index points, zero means no trade. Zero also means no quote or no settlement price. futures_id ending in a digit is a contract adjusted after a corporate action. best_bid and best_ask are the last quotes of the session.",
+  "available": "16:30 Asia/Taipei on date",
+  "key": [
+    "date",
+    "futures_id",
+    "contract_month",
+    "session"
+  ],
+  "columns": [
+    {
+      "source": "date",
+      "name": "date",
+      "type": "string"
+    },
+    {
+      "source": "futures_id",
+      "name": "futures_id",
+      "type": "string"
+    },
+    {
+      "source": "contract_month",
+      "name": "contract_month",
+      "type": "string"
+    },
+    {
+      "source": "session",
+      "name": "session",
+      "type": "string"
+    },
+    {
+      "source": "open",
+      "name": "open",
+      "type": "float64"
+    },
+    {
+      "source": "high",
+      "name": "high",
+      "type": "float64"
+    },
+    {
+      "source": "low",
+      "name": "low",
+      "type": "float64"
+    },
+    {
+      "source": "close",
+      "name": "close",
+      "type": "float64"
+    },
+    {
+      "source": "volume",
+      "name": "volume",
+      "type": "int64"
+    },
+    {
+      "source": "settlement",
+      "name": "settlement",
+      "type": "float64"
+    },
+    {
+      "source": "open_interest",
+      "name": "open_interest",
+      "type": "int64"
+    },
+    {
+      "source": "best_bid",
+      "name": "best_bid",
+      "type": "float64"
+    },
+    {
+      "source": "best_ask",
+      "name": "best_ask",
+      "type": "float64"
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "name": "total_return",
+  "timezone": "Asia/Taipei",
+  "date_format": "YYYY-MM-DD",
+  "note": "TWSE total return index.",
+  "available": "after the close on date",
+  "key": [
+    "date",
+    "stock_id"
+  ],
+  "columns": [
+    {
+      "source": "date",
+      "name": "date",
+      "type": "string"
+    },
+    {
+      "source": "stock_id",
+      "name": "stock_id",
+      "type": "string"
+    },
+    {
+      "source": "price",
+      "name": "price",
+      "type": "float64"
+    }
+  ]
+}

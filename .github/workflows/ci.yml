@@ -1,0 +1,59 @@
+name: ci
+on:
+  pull_request:
+    branches: [develop, main]
+    paths-ignore: ['**/*.md', 'docs/**']
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  ingest-go:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ingest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: ingest/go.mod
+          cache-dependency-path: ingest/go.sum
+      - run: go vet ./...
+      - run: go test ./...
+      - run: go build ./...
+      - uses: golangci/golangci-lint-action@v10
+        with:
+          working-directory: ingest
+      - if: github.base_ref == 'main'
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+  core-rust:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: core
+    steps:
+      - uses: actions/checkout@v7
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      - if: github.base_ref == 'main'
+        run: cargo install cargo-audit --locked && cargo audit
+  research-python:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: research
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          working-directory: research
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy src
+      - run: uv run pytest -q
+      - if: github.base_ref == 'main'
+        run: uv run --with pip-audit pip-audit --skip-editable

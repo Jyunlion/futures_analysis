@@ -1,0 +1,82 @@
+{
+  "name": "option_daily",
+  "timezone": "Asia/Taipei",
+  "date_format": "YYYY-MM-DD",
+  "note": "date is the TAIFEX business date; session after_market is the night session that starts 15:00 on the previous business day and ends 05:00, position is 08:45-13:45. expiry is YYYYMM for monthly contracts and YYYYMMWn or YYYYMMFn for weekly ones. Prices in index points, zero means no trade.",
+  "available": "16:30 Asia/Taipei on date",
+  "key": [
+    "date",
+    "option_id",
+    "expiry",
+    "strike",
+    "call_put",
+    "session"
+  ],
+  "columns": [
+    {
+      "source": "date",
+      "name": "date",
+      "type": "string"
+    },
+    {
+      "source": "option_id",
+      "name": "option_id",
+      "type": "string"
+    },
+    {
+      "source": "contract_date",
+      "name": "expiry",
+      "type": "string"
+    },
+    {
+      "source": "strike_price",
+      "name": "strike",
+      "type": "float64"
+    },
+    {
+      "source": "call_put",
+      "name": "call_put",
+      "type": "string"
+    },
+    {
+      "source": "trading_session",
+      "name": "session",
+      "type": "string"
+    },
+    {
+      "source": "open",
+      "name": "open",
+      "type": "float64"
+    },
+    {
+      "source": "max",
+      "name": "high",
+      "type": "float64"
+    },
+    {
+      "source": "min",
+      "name": "low",
+      "type": "float64"
+    },
+    {
+      "source": "close",
+      "name": "close",
+      "type": "float64"
+    },
+    {
+      "source": "volume",
+      "name": "volume",
+      "type": "int64"
+    },
+    {
+      "source": "settlement_price",
+      "name": "settlement",
+      "type": "float64"
+    },
+    {
+      "source": "open_interest",
+      "name": "open_interest",
+      "type": "int64"
+    }
+  ]
+}

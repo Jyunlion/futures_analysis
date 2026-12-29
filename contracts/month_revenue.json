@@ -1,0 +1,38 @@
+{
+  "name": "month_revenue",
+  "timezone": "Asia/Taipei",
+  "date_format": "YYYY-MM-DD",
+  "note": "date is the first day of the month after the revenue month, not the announcement date. Revenue is in TWD.",
+  "available": "Announced by day 10 of the month in date; treat as known only from that day's close",
+  "key": [
+    "date",
+    "stock_id"
+  ],
+  "columns": [
+    {
+      "source": "date",
+      "name": "date",
+      "type": "string"
+    },
+    {
+      "source": "stock_id",
+      "name": "stock_id",
+      "type": "string"
+    },
+    {
+      "source": "revenue",
+      "name": "revenue",
+      "type": "int64"
+    },
+    {
+      "source": "revenue_month",
+      "name": "revenue_month",
+      "type": "int64"
+    },
+    {
+      "source": "revenue_year",
+      "name": "revenue_year",
+      "type": "int64"
+    }
+  ]
+}
