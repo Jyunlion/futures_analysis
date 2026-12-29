@@ -1,6 +1,6 @@
 {
   "base_url": "https://api.finmindtrade.com/api/v4/data",
-  "taifex_url": "https://www.taifex.com.tw/cht/3",
+  "taifex_url": "https://www.taifex.com.tw/cht",
   "min_interval_ms": 7000,
   "blocked_wait_seconds": 1800,
   "max_blocked_waits": 6,
@@ -29,7 +29,8 @@
     {"name": "usd_twd", "provider": "finmind", "remote": "TaiwanExchangeRate", "data_id": "USD", "contract": "exchange_rate", "start_year": 2006, "chunk_years": 10},
     {"name": "tsmc_revenue", "provider": "finmind", "remote": "TaiwanStockMonthRevenue", "data_id": "2330", "contract": "month_revenue", "start_year": 2002, "chunk_years": 30},
     {"name": "tsmc_daily", "provider": "finmind", "remote": "TaiwanStockPrice", "data_id": "2330", "contract": "stock_daily", "start_year": 1998, "chunk_years": 10},
-    {"name": "put_call_ratio", "provider": "taifex_put_call_ratio", "contract": "put_call_ratio", "start_year": 2002, "chunk_months": 1},
+    {"name": "txo_final_settlement", "provider": "taifex", "remote": "option_final_settlement", "contract": "final_settlement", "start_year": 2002, "chunk_years": 4},
+    {"name": "put_call_ratio", "provider": "taifex", "remote": "put_call_ratio", "contract": "put_call_ratio", "start_year": 2002, "chunk_months": 1},
     {"name": "txo_daily", "provider": "finmind", "remote": "TaiwanOptionDaily", "data_id": "TXO", "contract": "option_daily", "start_year": 2002, "chunk_months": 1, "partitioned": true}
   ]
 }

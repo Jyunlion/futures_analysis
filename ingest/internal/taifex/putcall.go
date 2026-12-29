@@ -2,17 +2,13 @@ package taifex
 
 import (
 	"bytes"
-	"context"
 	"encoding/csv"
 	"errors"
 	"fmt"
-	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/jyunlion/futures_analysis/ingest/internal/polite"
 )
 
 const (
@@ -20,20 +16,8 @@ const (
 	taifexDate     = "2006/01/02"
 )
 
-type Client struct {
-	BaseURL string
-	HTTP    *polite.Client
-}
-
-func (c *Client) PutCallRatio(ctx context.Context, first, last string) ([]byte, error) {
-	form := url.Values{"queryStartDate": {strings.ReplaceAll(first, "-", "/")}, "queryEndDate": {strings.ReplaceAll(last, "-", "/")}}
-	return c.HTTP.Fetch(ctx, "put_call_ratio", func(ctx context.Context) (*http.Request, error) {
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.BaseURL+"/pcRatioDown", strings.NewReader(form.Encode()))
-		if err == nil {
-			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		}
-		return req, err
-	})
+func putCallForm(first, last string) url.Values {
+	return url.Values{"queryStartDate": {strings.ReplaceAll(first, "-", "/")}, "queryEndDate": {strings.ReplaceAll(last, "-", "/")}}
 }
 
 func ParsePutCallRatio(body []byte) ([]map[string]any, error) {

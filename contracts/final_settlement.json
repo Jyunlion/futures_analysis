@@ -1,0 +1,27 @@
+{
+  "name": "final_settlement",
+  "timezone": "Asia/Taipei",
+  "date_format": "YYYY-MM-DD",
+  "note": "date is the final settlement date, one business day after the last trading day in the early years. price in index points.",
+  "available": "15:00 Asia/Taipei on date",
+  "key": [
+    "expiry"
+  ],
+  "columns": [
+    {
+      "source": "date",
+      "name": "date",
+      "type": "string"
+    },
+    {
+      "source": "expiry",
+      "name": "expiry",
+      "type": "string"
+    },
+    {
+      "source": "price",
+      "name": "price",
+      "type": "float64"
+    }
+  ]
+}

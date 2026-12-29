@@ -23,7 +23,7 @@ import (
 
 const (
 	finmindProvider = "finmind"
-	taifexProvider  = "taifex_put_call_ratio"
+	taifexProvider  = "taifex"
 )
 
 type source struct {
@@ -99,9 +99,13 @@ func run(ctx context.Context, configPath, contracts, data, backup, through strin
 				return client.Fetch(ctx, finmind.Query{Dataset: src.Remote, DataID: src.DataID, Start: part.first, End: part.last})
 			}, finmind.Parse)
 		case taifexProvider:
-			return ingest(ctx, archive, src, contracts, data, end, "csv", func(ctx context.Context, part chunk) ([]byte, error) {
-				return exchange.PutCallRatio(ctx, part.first, part.last)
-			}, taifex.ParsePutCallRatio)
+			report, err := taifex.ReportNamed(src.Remote)
+			if err != nil {
+				return err
+			}
+			return ingest(ctx, archive, src, contracts, data, end, report.Extension, func(ctx context.Context, part chunk) ([]byte, error) {
+				return exchange.Fetch(ctx, report, part.first, part.last)
+			}, report.Parse)
 		}
 		return fmt.Errorf("unknown provider %q", src.Provider)
 	}
