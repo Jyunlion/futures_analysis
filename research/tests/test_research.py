@@ -11,6 +11,7 @@ from futures_research.dataset import ContractError, check_contract, load, repair
 from futures_research.outcomes import block_bootstrap, simulate_year
 from futures_research.paths import CONTRACTS
 from futures_research.signals import (
+    average_of,
     basis_discount,
     foreign_position,
     us_semiconductor_momentum,
@@ -176,3 +177,10 @@ def test_us_signal_uses_only_sessions_dated_up_to_the_decision_day() -> None:
     index = pl.DataFrame({"date": us_days, "close": closes})
     series = pl.DataFrame({"date": [date(2020, 1, 9), date(2020, 1, 10), date(2020, 1, 12)]})
     assert us_semiconductor_momentum(series, index)["target"].to_list() == [0.0, 1.0, 1.0]
+
+
+def test_average_of_signals_gives_partial_exposure() -> None:
+    days = [date(2020, 1, 1), date(2020, 1, 2), date(2020, 1, 3)]
+    first = pl.DataFrame({"date": days, "target": [1.0, 1.0, 0.0]})
+    second = pl.DataFrame({"date": days, "target": [1.0, 0.0, 0.0]})
+    assert average_of(first, second)["target"].to_list() == [1.0, 0.5, 0.0]

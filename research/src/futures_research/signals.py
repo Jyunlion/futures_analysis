@@ -54,9 +54,24 @@ def us_semiconductor_momentum(series: pl.DataFrame, index: pl.DataFrame | None =
     return long_when(joined, pl.col("move") > 0)
 
 
+def average_of(*targets: pl.DataFrame) -> pl.DataFrame:
+    combined = targets[0]
+    for index, other in enumerate(targets[1:]):
+        combined = combined.join(other.rename({"target": f"target_{index}"}), on="date", how="left")
+    return combined.select("date", pl.mean_horizontal(pl.exclude("date")).alias("target"))
+
+
+def foreign_and_basis(series: pl.DataFrame) -> pl.DataFrame:
+    foreign = foreign_position(series)
+    first_foreign_signal = foreign.filter(pl.col("target") > 0)["date"][0]
+    combined = average_of(foreign, basis_discount(series))
+    return combined.filter(pl.col("date") >= first_foreign_signal)
+
+
 SIGNALS: dict[str, Signal] = {
     "volatility_target": volatility_target,
     "foreign_position": foreign_position,
     "basis_discount": basis_discount,
+    "foreign_and_basis": foreign_and_basis,
     "us_semiconductor_momentum": us_semiconductor_momentum,
 }
