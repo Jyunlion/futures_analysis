@@ -1,7 +1,7 @@
 # 自主開發紀錄
 
-- 狀態：等待上線（2026-12-29 16:43 擁有者要求停止自主開發並上線；release PR 合併後改為已結束）
-- 接續點：只有第 22 題的現股下載還在背景進行，**不跑檢驗、不接新題**。股價共 1,114 檔，2026-12-29 16:20 已抓 104 檔。在 `ingest/` 執行 Commands 表的下載指令，加 `-through 2026-12-28`，可續傳；只抓現股的設定檔放在 `/mnt/project-files/ingest-resume/`。容器重建時先把 `raw-backup/` 還原到 `data/raw/`
+- 狀態：已結束（2026-12-29 擁有者要求停止並上線，[#13](https://github.com/Jyunlion/futures_analysis/pull/13) 已合併進 `main`；說「開始自主開發」才再開始）
+- 接續點：只有第 22 題的現股下載還在背景進行，**不跑檢驗、不接新題**。股價共 1,114 檔，2026-12-29 16:54 已抓 119 檔。在 `ingest/` 執行 Commands 表的下載指令，加 `-through 2026-12-28`，可續傳；只抓現股的設定檔放在 `/mnt/project-files/ingest-resume/`。容器重建時先把 `raw-backup/` 還原到 `data/raw/`
 - 股價抓完後：`uv run python -m futures_research.revenue_surprise --list-liquid` 產生夠流動的清單，再下載這些股票的 `stock_revenue`（月營收）與 `stock_dividend`（除權息）。檢驗（`--attempts 21`）等擁有者說「開始自主開發」後才跑
 - 優先方向：先證明 1 倍、扣成本後有優勢，再談槓桿
 
@@ -197,7 +197,7 @@
 
 ## 需要你處理
 - FinMind 被擋的原因未確認：擁有者截圖顯示帳號只用了 124／600 次，API 仍回 402，也沒有說明要等多久。推測另有依 IP 的限制。可以問 FinMind 客服；不換 IP、不換帳號繞過。
-- 遠端留有兩個已合併的分支 `feat/month-turn-signal`、`feat/stock-futures-data`，目前權限無法刪除，可在 GitHub 分支頁手動刪除。
+- 遠端留有四個用不到的分支：`feat/month-turn-signal`、`feat/retail-positioning`、`feat/revenue-surprise`、`feat/revenue-verification`，目前權限無法刪除，可在 GitHub 分支頁手動刪除。
 
 ## 提案（未實作）
 ### 多市場趨勢追蹤
@@ -206,7 +206,7 @@
 - 畫面示意或情境：收盤後同時決定 5～8 個市場的部位，單一市場失靈時，影響較小。
 - 依據：推測。[估算](backtest.md)顯示夏普值約需 2.0，年底達 3 倍的機率才過半，單靠台指期很難做到。
 - 影響與成本：範圍會超出「主要做台指期」，所以先不做。多數契約 2015 年後才上市、成交量也小，要先盤點；資料多半免費。
-- 狀態：等待上線（2026-12-29 16:43 擁有者要求停止自主開發並上線；release PR 合併後改為已結束）
+- 狀態：已結束（2026-12-29 擁有者要求停止並上線，[#13](https://github.com/Jyunlion/futures_analysis/pull/13) 已合併進 `main`；說「開始自主開發」才再開始）
 
 ## 重大決策
 - 2026-12-29：擁有者同意提前評估股票期貨（原訂台指期有成果後才做）。
