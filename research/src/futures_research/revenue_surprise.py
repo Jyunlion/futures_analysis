@@ -8,8 +8,7 @@ import polars as pl
 
 from futures_research.dataset import load_futures, load_partitions, split_bounds
 from futures_research.options import monthly_statistics
-from futures_research.paths import CONFIG
-from futures_research.stock_futures import MIN_VOLUME, VOLUME_WINDOW, front_month
+from futures_research.stock_futures import MIN_VOLUME, VOLUME_WINDOW, front_month, load_stock_futures
 
 SEED = 20261229
 SHUFFLES = 5_000
@@ -214,12 +213,7 @@ def verdict(report: dict[str, dict[str, Any]], attempts: int) -> dict[str, bool]
 
 
 def run(attempts: int) -> dict[str, Any]:
-    underlyings = pl.DataFrame(json.loads((CONFIG / "stock_futures_underlyings.json").read_text()))
-    bars = load_partitions(
-        "stock_futures_daily",
-        "futures_daily",
-        (pl.col("session") == "position") & pl.col("contract_month").str.contains(r"^\d{6}$"),
-    ).join(underlyings.select(pl.col("code").alias("futures_id"), "stock_id"), on="futures_id")
+    bars = load_stock_futures()
     futures = load_futures()
     table = panel(
         bars,
