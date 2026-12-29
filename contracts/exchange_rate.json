@@ -1,0 +1,43 @@
+{
+  "name": "exchange_rate",
+  "timezone": "Asia/Taipei",
+  "date_format": "YYYY-MM-DD",
+  "note": "Bank of Taiwan closing quotes in TWD per unit. Zero means no quote that day.",
+  "available": "16:30 Asia/Taipei on date",
+  "key": [
+    "date",
+    "currency"
+  ],
+  "columns": [
+    {
+      "source": "date",
+      "name": "date",
+      "type": "string"
+    },
+    {
+      "source": "currency",
+      "name": "currency",
+      "type": "string"
+    },
+    {
+      "source": "cash_buy",
+      "name": "cash_buy",
+      "type": "float64"
+    },
+    {
+      "source": "cash_sell",
+      "name": "cash_sell",
+      "type": "float64"
+    },
+    {
+      "source": "spot_buy",
+      "name": "spot_buy",
+      "type": "float64"
+    },
+    {
+      "source": "spot_sell",
+      "name": "spot_sell",
+      "type": "float64"
+    }
+  ]
+}
