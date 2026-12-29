@@ -8,6 +8,7 @@
 | [`backtest.md`](backtest.md) | 回測假設、成本與保證金依據、檢驗規則 |
 | [`architecture.md`](architecture.md) | 資料夾結構、模組依賴、架構決策 |
 | [`autopilot.md`](autopilot.md) | 待研究清單、實驗紀錄、自主開發節奏 |
+| [`research-updates.md`](research-updates.md) | 每週研究：新題目、資料來源、交易所變動 |
 | [`plans/`](plans/) | 較大變更的實作計畫 |
 
-`design.md`、`research-updates.md`、`user-feedback.md` 等第一次需要時再建立。
+`design.md`、`user-feedback.md` 等第一次需要時再建立。
