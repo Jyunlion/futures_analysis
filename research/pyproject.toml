@@ -1,0 +1,32 @@
+[build-system]
+requires = ["uv_build>=0.11,<0.12"]
+build-backend = "uv_build"
+
+[project]
+name = "futures-research"
+version = "0.1.0"
+requires-python = ">=3.13,<3.14"
+dependencies = ["numpy>=2.5", "polars>=2.1", "trading-core"]
+
+[dependency-groups]
+dev = ["mypy>=2.4", "pytest>=9.1", "ruff>=0.17"]
+
+[tool.uv]
+exclude-newer = "2026-12-21T00:00:00Z"
+
+[tool.uv.sources]
+trading-core = { path = "../core/trading-core-py" }
+
+[tool.ruff]
+line-length = 110
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
+ignore = ["RUF001"]
+
+[tool.mypy]
+strict = true
+
+[[tool.mypy.overrides]]
+module = "trading_core"
+ignore_missing_imports = true
