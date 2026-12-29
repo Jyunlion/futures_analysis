@@ -19,3 +19,18 @@ func TestParseRejectsWebPageAndBrokenRows(t *testing.T) {
 		}
 	}
 }
+
+func TestParseFinalSettlement(t *testing.T) {
+	page := `<TR class="12bk"><TD width="14%">2020/03/18</TD> <TD>202003  </TD> <TD align=right>9,218.67</TD></TR>
+<TR><TD>2020/03/11</TD><TD>202003W2</TD><TD>10895</TD></TR>`
+	rows, err := ParseFinalSettlement([]byte(page))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 2 || rows[0]["date"] != "2020-03-18" || rows[0]["price"] != 9218.67 || rows[1]["expiry"] != "202003W2" {
+		t.Fatalf("unexpected rows %v", rows)
+	}
+	if _, err := ParseFinalSettlement([]byte("<html></html>")); err == nil {
+		t.Fatal("expected an error for a page without prices")
+	}
+}
