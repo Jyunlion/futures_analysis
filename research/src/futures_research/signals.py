@@ -1,0 +1,62 @@
+from collections.abc import Callable
+
+import polars as pl
+
+from futures_research.dataset import load
+
+TARGET_VOLATILITY = 0.15
+VOLATILITY_WINDOW = 20
+MAX_LEVERAGE = 2.0
+REFERENCE_WINDOW = 60
+FOREIGN_INVESTORS = "外資"
+
+Signal = Callable[[pl.DataFrame], pl.DataFrame]
+
+
+def volatility_target(series: pl.DataFrame) -> pl.DataFrame:
+    realized = pl.col("return").rolling_std(VOLATILITY_WINDOW) * 247**0.5
+    leverage = (TARGET_VOLATILITY / realized).clip(0.0, MAX_LEVERAGE).fill_null(0.0).fill_nan(0.0)
+    return series.select("date", leverage.alias("target"))
+
+
+def long_when(frame: pl.DataFrame, condition: pl.Expr) -> pl.DataFrame:
+    return frame.select("date", condition.fill_null(False).cast(pl.Float64).alias("target"))
+
+
+def foreign_position(series: pl.DataFrame, positions: pl.DataFrame | None = None) -> pl.DataFrame:
+    source = load("tx_institutional", "futures_institutional") if positions is None else positions
+    net = source.filter(pl.col("investor") == FOREIGN_INVESTORS).select(
+        "date", (pl.col("long_open_interest") - pl.col("short_open_interest")).alias("net")
+    )
+    joined = series.select("date").join(net, on="date", how="left").sort("date")
+    return long_when(joined, pl.col("net") > pl.col("net").rolling_mean(REFERENCE_WINDOW))
+
+
+def basis_discount(series: pl.DataFrame, spot: pl.DataFrame | None = None) -> pl.DataFrame:
+    source = load("taiex_daily", "stock_daily") if spot is None else spot
+    joined = (
+        series.select("date", "mark")
+        .join(source.select("date", pl.col("close").alias("spot")), on="date", how="left")
+        .sort("date")
+        .with_columns((pl.col("mark") / pl.col("spot") - 1).alias("basis"))
+    )
+    return long_when(
+        joined, pl.col("basis").rolling_mean(5) < pl.col("basis").rolling_median(REFERENCE_WINDOW)
+    )
+
+
+def us_semiconductor_momentum(series: pl.DataFrame, index: pl.DataFrame | None = None) -> pl.DataFrame:
+    source = load("us_sox", "us_daily") if index is None else index
+    momentum = source.sort("date").select(
+        "date", (pl.col("close") / pl.col("close").shift(5) - 1).alias("move")
+    )
+    joined = series.select("date").sort("date").join_asof(momentum, on="date", strategy="backward")
+    return long_when(joined, pl.col("move") > 0)
+
+
+SIGNALS: dict[str, Signal] = {
+    "volatility_target": volatility_target,
+    "foreign_position": foreign_position,
+    "basis_discount": basis_discount,
+    "us_semiconductor_momentum": us_semiconductor_momentum,
+}
