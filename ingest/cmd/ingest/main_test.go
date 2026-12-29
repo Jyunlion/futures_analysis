@@ -43,7 +43,8 @@ func TestPartitionedDatasetResumesWithoutNewRequests(t *testing.T) {
 	defer server.Close()
 	dir := t.TempDir()
 	config := filepath.Join(dir, "datasets.json")
-	write(t, config, fmt.Sprintf(`{"base_url":%q,"datasets":[{"name":"parts","provider":"finmind","contract":"day","start_year":2026,"chunk_months":1,"partitioned":true}]}`, server.URL))
+	write(t, config, fmt.Sprintf(`{"base_url":%q,"datasets":[{"name":"parts","provider":"finmind","contract":"day","start_year":2026,"chunk_months":1,"partitioned":true,"each_id":{"file":"ids.json","column":"stock_id","pattern":"^2330$"}}]}`, server.URL))
+	write(t, filepath.Join(dir, "ids.json"), `[{"stock_id":"2330"},{"stock_id":"0050"}]`)
 	write(t, filepath.Join(dir, "day.json"), `{"name":"day","columns":[{"source":"date","name":"date","type":"string"}]}`)
 	for range 2 {
 		if err := run(context.Background(), config, dir, dir, "", "2026-02-10"); err != nil {
@@ -53,7 +54,7 @@ func TestPartitionedDatasetResumesWithoutNewRequests(t *testing.T) {
 	if calls != 2 {
 		t.Fatalf("expected 2 requests, got %d", calls)
 	}
-	files, _ := filepath.Glob(filepath.Join(dir, "bronze", "parts", "*.parquet"))
+	files, _ := filepath.Glob(filepath.Join(dir, "bronze", "parts", "2330", "*.parquet"))
 	if len(files) != 2 {
 		t.Fatalf("expected 2 partitions, got %v", files)
 	}
