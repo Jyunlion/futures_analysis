@@ -12,7 +12,7 @@ from futures_research.paths import ARTIFACTS
 
 CAPITAL = 1_000_000.0
 TREND_LOOKBACK = 252
-SHIFT_RUNS = 300
+MIN_SHIFT = 60
 SEED = 20261229
 NO_STOPS: dict[str, Any] = {
     "max_drawdown": 1.0,
@@ -84,8 +84,7 @@ def shifted_signal_control(
 ) -> dict[str, float]:
     window = targets.filter(pl.col("date").is_between(start, end))
     signal = window["target"].to_numpy()
-    rng = np.random.default_rng(SEED)
-    offsets = rng.integers(60, len(signal) - 60, SHIFT_RUNS)
+    offsets = range(MIN_SHIFT, len(signal) - MIN_SHIFT)
     actual = performance(tester.run(window, start, end, **limits).daily["equity"].to_numpy())["sharpe"]
     control = np.array(
         [
