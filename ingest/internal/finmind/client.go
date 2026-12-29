@@ -25,9 +25,11 @@ type Query struct {
 
 func (c *Client) Fetch(ctx context.Context, q Query) ([]byte, error) {
 	return c.HTTP.Fetch(ctx, q.Dataset, func(ctx context.Context) (*http.Request, error) {
-		params := url.Values{"dataset": {q.Dataset}, "start_date": {q.Start}, "end_date": {q.End}}
-		if q.DataID != "" {
-			params.Set("data_id", q.DataID)
+		params := url.Values{"dataset": {q.Dataset}}
+		for name, value := range map[string]string{"data_id": q.DataID, "start_date": q.Start, "end_date": q.End} {
+			if value != "" {
+				params.Set(name, value)
+			}
 		}
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.BaseURL+"?"+params.Encode(), nil)
 		if err == nil && c.Token != "" {
