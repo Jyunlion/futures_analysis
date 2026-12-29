@@ -1,7 +1,7 @@
 # 自主開發紀錄
 
 - 狀態：執行中（2026-12-29 15:16 擁有者再次說「開始自主開發」）
-- 進行中：第 22 題現股下載，分支 `feat/revenue-stock-test`。在 `ingest/` 執行 Commands 表的下載指令，加 `-through 2026-12-28`，可續傳；FinMind 額度不穩，被擋會自動等 30 分鐘
+- 進行中：第 22 題現股下載，分支 `feat/revenue-verification` @ 9d232f3；程式與設定都已在 `develop`。在 `ingest/` 執行 Commands 表的下載指令，加 `-through 2026-12-28`，可續傳，被擋會自動等 30 分鐘。實際每小時約 110～170 次，2026-12-29 16:34 時還要約 2,700 次
 - 股價抓完後：`uv run python -m futures_research.revenue_surprise --list-liquid` 產生夠流動的清單，再下載這些股票的 `stock_revenue`（月營收）與 `stock_dividend`（除權息），最後用 `--attempts 21` 跑檢驗
 - 優先方向：先證明 1 倍、扣成本後有優勢，再談槓桿
 
@@ -195,7 +195,7 @@
 **目前的共同瓶頸**：驗證期只有 8 年，而且是大多頭。偶爾空手的策略要大幅贏過長抱，訊號必須很強；同時嘗試次數越多，p 值門檻越低（第 6 次為 0.008）。
 
 ## 需要你處理
-- FinMind 額度在官方上限內就被擋。請到 FinMind 網站登入後查看用量，並確認有沒有其他程式也在用同一個帳號。
+- FinMind 被擋的原因未確認：擁有者截圖顯示帳號只用了 124／600 次，API 仍回 402，也沒有說明要等多久。推測另有依 IP 的限制。可以問 FinMind 客服；不換 IP、不換帳號繞過。
 - 遠端留有兩個已合併的分支 `feat/month-turn-signal`、`feat/stock-futures-data`，目前權限無法刪除，可在 GitHub 分支頁手動刪除。
 
 ## 提案（未實作）
