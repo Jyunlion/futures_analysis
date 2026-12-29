@@ -28,6 +28,7 @@
     {"name": "tf_spot_index", "remote": "TaiwanStockPrice", "data_id": "FinancialInsurance", "contract": "stock_daily", "start_year": 2010, "chunk_years": 10},
     {"name": "usd_twd", "remote": "TaiwanExchangeRate", "data_id": "USD", "contract": "exchange_rate", "start_year": 2006, "chunk_years": 10},
     {"name": "tsmc_revenue", "remote": "TaiwanStockMonthRevenue", "data_id": "2330", "contract": "month_revenue", "start_year": 2002, "chunk_years": 30},
+    {"name": "tsmc_daily", "remote": "TaiwanStockPrice", "data_id": "2330", "contract": "stock_daily", "start_year": 1998, "chunk_years": 10},
     {"name": "put_call_ratio", "provider": "taifex_put_call_ratio", "contract": "put_call_ratio", "start_year": 2002}
   ]
 }

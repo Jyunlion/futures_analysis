@@ -14,6 +14,7 @@ from futures_research.paths import CONTRACTS
 from futures_research.signals import (
     average_of,
     basis_discount,
+    depositary_premium,
     equal_weight,
     foreign_position,
     foreign_spot_buying,
@@ -25,6 +26,7 @@ from futures_research.signals import (
     strong_currency,
     us_semiconductor_momentum,
     volatility_target,
+    winter_half,
 )
 
 COLUMNS = ["date", "contract_month", "session", "open", "high", "low", "close", "settlement", "volume"]
@@ -269,3 +271,20 @@ def test_equal_weight_waits_for_half_of_the_signals() -> None:
     combined = equal_weight([early, late, later])
     assert combined["date"].to_list() == days[2:]
     assert combined["target"].to_list() == pytest.approx([0.5, 2 / 3])
+
+
+def test_winter_half_decides_on_the_last_trading_day_before_the_change() -> None:
+    days = [date(2020, 4, 29), date(2020, 4, 30), date(2020, 5, 4), date(2020, 10, 30), date(2020, 11, 2)]
+    target = winter_half(pl.DataFrame({"date": [*days, date(2020, 11, 3)]}))["target"]
+    assert target[:5].to_list() == [1.0, 0.0, 0.0, 1.0, 1.0]
+
+
+def test_depositary_premium_converts_five_shares_at_the_exchange_rate() -> None:
+    days = pl.date_range(date(2020, 1, 1), date(2020, 3, 10), eager=True)
+    flat = [100.0] * len(days)
+    receipts = pl.DataFrame({"date": days, "close": [*[16.0] * (len(days) - 1), 20.0]})
+    shares = pl.DataFrame({"date": days, "close": flat})
+    quotes = pl.DataFrame({"date": days, "spot_buy": [30.0] * len(days), "spot_sell": [30.0] * len(days)})
+    target = depositary_premium(pl.DataFrame({"date": days}), receipts, shares, quotes)["target"]
+    assert target[-1] == 1.0
+    assert target[:-1].sum() == 0.0
