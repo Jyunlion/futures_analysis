@@ -10,6 +10,7 @@
     {"name": "mtx_daily", "provider": "finmind", "remote": "TaiwanFuturesDaily", "data_id": "MTX", "contract": "futures_daily", "start_year": 2001, "chunk_years": 1},
     {"name": "tmf_daily", "provider": "finmind", "remote": "TaiwanFuturesDaily", "data_id": "TMF", "contract": "futures_daily", "start_year": 2024, "chunk_years": 1},
     {"name": "tx_institutional", "provider": "finmind", "remote": "TaiwanFuturesInstitutionalInvestors", "data_id": "TX", "contract": "futures_institutional", "start_year": 2010, "chunk_years": 10},
+    {"name": "mtx_institutional", "provider": "finmind", "remote": "TaiwanFuturesInstitutionalInvestors", "data_id": "MTX", "contract": "futures_institutional", "start_year": 2010, "chunk_years": 10},
     {"name": "taiex_daily", "provider": "finmind", "remote": "TaiwanStockPrice", "data_id": "TAIEX", "contract": "stock_daily", "start_year": 1999, "chunk_years": 10},
     {"name": "etf0050_daily", "provider": "finmind", "remote": "TaiwanStockPrice", "data_id": "0050", "contract": "stock_daily", "start_year": 2003, "chunk_years": 10},
     {"name": "etf0050_dividend", "provider": "finmind", "remote": "TaiwanStockDividendResult", "data_id": "0050", "contract": "dividend_result", "start_year": 2003, "chunk_years": 10},
