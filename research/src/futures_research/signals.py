@@ -78,10 +78,12 @@ def average_of(*targets: pl.DataFrame) -> pl.DataFrame:
     return combined.select("date", pl.mean_horizontal(pl.exclude("date")).alias("target"))
 
 
-def foreign_and_basis(series: pl.DataFrame) -> pl.DataFrame:
-    foreign = foreign_position(series)
+def foreign_and_basis(
+    series: pl.DataFrame, positions: pl.DataFrame | None = None, spot: pl.DataFrame | None = None
+) -> pl.DataFrame:
+    foreign = foreign_position(series, positions)
     first_foreign_signal = foreign.filter(pl.col("target") > 0)["date"][0]
-    combined = average_of(foreign, basis_discount(series))
+    combined = average_of(foreign, basis_discount(series, spot))
     return combined.filter(pl.col("date") >= first_foreign_signal)
 
 
