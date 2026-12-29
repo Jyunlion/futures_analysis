@@ -7,11 +7,13 @@ import (
 	"net/http/httptest"
 	"testing"
 	"time"
+
+	"github.com/jyunlion/futures_analysis/ingest/internal/polite"
 )
 
 func newClient(url string, slept *[]time.Duration) *Client {
-	return &Client{BaseURL: url, HTTP: http.DefaultClient, BlockedWait: time.Minute, MaxBlockedWaits: 2,
-		Sleep: func(_ context.Context, d time.Duration) error { *slept = append(*slept, d); return nil }}
+	return &Client{BaseURL: url, HTTP: &polite.Client{HTTP: http.DefaultClient, BlockedWait: time.Minute, MaxBlockedWaits: 2,
+		Sleep: func(_ context.Context, d time.Duration) error { *slept = append(*slept, d); return nil }}}
 }
 
 func TestFetchWaitsWhenBlockedThenSucceeds(t *testing.T) {
@@ -45,7 +47,7 @@ func TestFetchStopsAfterRepeatedBlocks(t *testing.T) {
 	defer server.Close()
 	var slept []time.Duration
 	_, _, err := newClient(server.URL, &slept).Fetch(context.Background(), Query{Dataset: "x"})
-	if !errors.Is(err, ErrBlocked) || calls != 3 {
+	if !errors.Is(err, polite.ErrBlocked) || calls != 3 {
 		t.Fatalf("calls=%d err=%v", calls, err)
 	}
 }

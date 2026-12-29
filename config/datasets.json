@@ -1,5 +1,6 @@
 {
   "base_url": "https://api.finmindtrade.com/api/v4/data",
+  "taifex_url": "https://www.taifex.com.tw/cht/3",
   "min_interval_ms": 7000,
   "blocked_wait_seconds": 1800,
   "max_blocked_waits": 6,
@@ -24,6 +25,7 @@
     {"name": "te_spot_index", "remote": "TaiwanStockPrice", "data_id": "Electronic", "contract": "stock_daily", "start_year": 2010, "chunk_years": 10},
     {"name": "tf_daily", "remote": "TaiwanFuturesDaily", "data_id": "TF", "contract": "futures_daily", "start_year": 2010, "chunk_years": 4},
     {"name": "tf_institutional", "remote": "TaiwanFuturesInstitutionalInvestors", "data_id": "TF", "contract": "futures_institutional", "start_year": 2010, "chunk_years": 10},
-    {"name": "tf_spot_index", "remote": "TaiwanStockPrice", "data_id": "FinancialInsurance", "contract": "stock_daily", "start_year": 2010, "chunk_years": 10}
+    {"name": "tf_spot_index", "remote": "TaiwanStockPrice", "data_id": "FinancialInsurance", "contract": "stock_daily", "start_year": 2010, "chunk_years": 10},
+    {"name": "put_call_ratio", "provider": "taifex_put_call_ratio", "contract": "put_call_ratio", "start_year": 2002}
   ]
 }

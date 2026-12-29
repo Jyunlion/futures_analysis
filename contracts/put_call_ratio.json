@@ -1,0 +1,37 @@
+{
+  "name": "put_call_ratio",
+  "timezone": "Asia/Taipei",
+  "date_format": "YYYY-MM-DD",
+  "note": "TAIFEX daily totals for TAIEX options. Counts are contracts; the published ratio is put divided by call in percent.",
+  "available": "17:00 Asia/Taipei on date",
+  "key": [
+    "date"
+  ],
+  "columns": [
+    {
+      "source": "date",
+      "name": "date",
+      "type": "string"
+    },
+    {
+      "source": "put_volume",
+      "name": "put_volume",
+      "type": "int64"
+    },
+    {
+      "source": "call_volume",
+      "name": "call_volume",
+      "type": "int64"
+    },
+    {
+      "source": "put_open_interest",
+      "name": "put_open_interest",
+      "type": "int64"
+    },
+    {
+      "source": "call_open_interest",
+      "name": "call_open_interest",
+      "type": "int64"
+    }
+  ]
+}
