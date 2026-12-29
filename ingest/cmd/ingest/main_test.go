@@ -18,7 +18,7 @@ func TestChunksCoverEveryDayOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []chunk{{"2026-01", "2026-01-01", "2026-01-31"}, {"2026-02", "2026-02-01", "2026-02-28"}, {"2026-03", "2026-03-01", "2026-03-10"}}
+	want := []chunk{{"", "2026-01", "2026-01-01", "2026-01-31"}, {"", "2026-02", "2026-02-01", "2026-02-28"}, {"", "2026-03", "2026-03-01", "2026-03-10"}}
 	if fmt.Sprint(months) != fmt.Sprint(want) {
 		t.Fatalf("got %v", months)
 	}
@@ -26,7 +26,7 @@ func TestChunksCoverEveryDayOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if fmt.Sprint(years) != fmt.Sprint([]chunk{{"2020-2024", "2020-01-01", "2024-12-31"}, {"2025-2029", "2025-01-01", "2026-03-10"}}) {
+	if fmt.Sprint(years) != fmt.Sprint([]chunk{{"", "2020-2024", "2020-01-01", "2024-12-31"}, {"", "2025-2029", "2025-01-01", "2026-03-10"}}) {
 		t.Fatalf("got %v", years)
 	}
 	if _, err := chunksOf(source{StartYear: 2020}, end); err == nil {
@@ -56,6 +56,20 @@ func TestPartitionedDatasetResumesWithoutNewRequests(t *testing.T) {
 	files, _ := filepath.Glob(filepath.Join(dir, "bronze", "parts", "*.parquet"))
 	if len(files) != 2 {
 		t.Fatalf("expected 2 partitions, got %v", files)
+	}
+}
+
+func TestEachMatchingIDGetsItsOwnChunks(t *testing.T) {
+	ids, err := matchingIDs([]map[string]any{{"code": "CDF"}, {"code": "CAF"}, {"code": "CDF"}, {"code": "CD1"}}, "code", "^[A-Z]{3}$")
+	if err != nil {
+		t.Fatal(err)
+	}
+	parts := forEachID([]chunk{{"", "2010-2029", "2010-01-01", "2026-01-01"}}, ids)
+	if len(parts) != 2 || parts[0].dataID != "CAF" || parts[1].label != "CDF/2010-2029" {
+		t.Fatalf("got %v", parts)
+	}
+	if _, err := matchingIDs(nil, "code", "x"); err == nil {
+		t.Fatal("expected an error without matches")
 	}
 }
 

@@ -27,21 +27,29 @@ const (
 )
 
 type source struct {
-	Name        string `json:"name"`
-	Remote      string `json:"remote"`
-	DataID      string `json:"data_id"`
-	Contract    string `json:"contract"`
-	StartYear   int    `json:"start_year"`
-	ChunkYears  int    `json:"chunk_years"`
-	ChunkMonths int    `json:"chunk_months"`
-	Partitioned bool   `json:"partitioned"`
-	Provider    string `json:"provider"`
+	Name        string  `json:"name"`
+	Remote      string  `json:"remote"`
+	DataID      string  `json:"data_id"`
+	Contract    string  `json:"contract"`
+	StartYear   int     `json:"start_year"`
+	ChunkYears  int     `json:"chunk_years"`
+	ChunkMonths int     `json:"chunk_months"`
+	Partitioned bool    `json:"partitioned"`
+	Provider    string  `json:"provider"`
+	EachID      *idList `json:"each_id"`
+}
+
+type idList struct {
+	Remote  string `json:"remote"`
+	Column  string `json:"column"`
+	Pattern string `json:"pattern"`
 }
 
 type config struct {
 	BaseURL            string   `json:"base_url"`
 	TaifexURL          string   `json:"taifex_url"`
-	MinIntervalMS      int      `json:"min_interval_ms"`
+	FinmindIntervalMS  int      `json:"finmind_interval_ms"`
+	TaifexIntervalMS   int      `json:"taifex_interval_ms"`
 	BlockedWaitSeconds int      `json:"blocked_wait_seconds"`
 	MaxBlockedWaits    int      `json:"max_blocked_waits"`
 	Datasets           []source `json:"datasets"`
@@ -82,28 +90,51 @@ func run(ctx context.Context, configPath, contracts, data, backup, through strin
 	if err != nil {
 		return err
 	}
-	newHTTP := func() *polite.Client {
+	newHTTP := func(intervalMS int) *polite.Client {
 		return &polite.Client{
 			HTTP:            &http.Client{Timeout: 2 * time.Minute},
-			MinInterval:     time.Duration(cfg.MinIntervalMS) * time.Millisecond,
+			MinInterval:     time.Duration(intervalMS) * time.Millisecond,
 			BlockedWait:     time.Duration(cfg.BlockedWaitSeconds) * time.Second,
 			MaxBlockedWaits: cfg.MaxBlockedWaits, Sleep: polite.SleepContext,
 		}
 	}
-	client := &finmind.Client{BaseURL: cfg.BaseURL, Token: os.Getenv("FINMIND_TOKEN"), HTTP: newHTTP()}
-	exchange := &taifex.Client{BaseURL: cfg.TaifexURL, HTTP: newHTTP()}
+	client := &finmind.Client{BaseURL: cfg.BaseURL, Token: os.Getenv("FINMIND_TOKEN"), HTTP: newHTTP(cfg.FinmindIntervalMS)}
+	exchange := &taifex.Client{BaseURL: cfg.TaifexURL, HTTP: newHTTP(cfg.TaifexIntervalMS)}
 	download := func(src source) error {
 		switch src.Provider {
 		case finmindProvider:
-			return ingest(ctx, archive, src, contracts, data, end, "json", func(ctx context.Context, part chunk) ([]byte, error) {
-				return client.Fetch(ctx, finmind.Query{Dataset: src.Remote, DataID: src.DataID, Start: part.first, End: part.last})
+			parts, err := chunksOf(src, end)
+			if err != nil {
+				return err
+			}
+			if src.EachID != nil {
+				body, err := client.Fetch(ctx, finmind.Query{Dataset: src.EachID.Remote})
+				if err != nil {
+					return err
+				}
+				rows, err := finmind.Parse(body)
+				if err != nil {
+					return err
+				}
+				ids, err := matchingIDs(rows, src.EachID.Column, src.EachID.Pattern)
+				if err != nil {
+					return err
+				}
+				parts = forEachID(parts, ids)
+			}
+			return ingest(ctx, archive, src, contracts, data, parts, "json", func(ctx context.Context, part chunk) ([]byte, error) {
+				return client.Fetch(ctx, finmind.Query{Dataset: src.Remote, DataID: part.dataID, Start: part.first, End: part.last})
 			}, finmind.Parse)
 		case taifexProvider:
 			report, err := taifex.ReportNamed(src.Remote)
 			if err != nil {
 				return err
 			}
-			return ingest(ctx, archive, src, contracts, data, end, report.Extension, func(ctx context.Context, part chunk) ([]byte, error) {
+			parts, err := chunksOf(src, end)
+			if err != nil {
+				return err
+			}
+			return ingest(ctx, archive, src, contracts, data, parts, report.Extension, func(ctx context.Context, part chunk) ([]byte, error) {
 				return exchange.Fetch(ctx, report, part.first, part.last)
 			}, report.Parse)
 		}
@@ -140,12 +171,8 @@ type fetcher func(ctx context.Context, part chunk) ([]byte, error)
 
 type parser func(body []byte) ([]map[string]any, error)
 
-func ingest(ctx context.Context, archive *store.Store, src source, contracts, data string, end time.Time, extension string, fetch fetcher, parse parser) error {
+func ingest(ctx context.Context, archive *store.Store, src source, contracts, data string, parts []chunk, extension string, fetch fetcher, parse parser) error {
 	contract, err := dataset.LoadContract(contracts, src.Contract)
-	if err != nil {
-		return err
-	}
-	parts, err := chunksOf(src, end)
 	if err != nil {
 		return err
 	}
