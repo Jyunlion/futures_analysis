@@ -19,7 +19,7 @@ Run each command inside the folder named in the first column.
 |---|---|---|---|---|---|---|---|
 | `ingest/` | `go mod download` | `go run ./cmd/ingest -backup /mnt/project-files/raw-backup` | `go test ./...` | `golangci-lint run ./...` | `go vet ./...` | `go build ./...` | `go run golang.org/x/vuln/cmd/govulncheck@latest ./...` |
 | `core/` | `cargo fetch` | via `research/` | `cargo test` | `cargo fmt --check && cargo clippy --all-targets -- -D warnings` | same as lint | `cargo build --release` | `cargo audit` |
-| `research/` | `uv sync` | `uv run python -m futures_research.baselines` | `uv run pytest -q` | `uv run ruff check . && uv run ruff format --check .` | `uv run mypy src` | `uv sync` | `uv run --with pip-audit pip-audit --skip-editable` |
+| `research/` | `uv sync` | `uv run python -m futures_research.baselines`; one experiment: `uv run python -m futures_research.experiments <signal> --attempts <total tried>` | `uv run pytest -q` | `uv run ruff check . && uv run ruff format --check .` | `uv run mypy src` | `uv sync` | `uv run --with pip-audit pip-audit --skip-editable` |
 
 ### Project rules
 
