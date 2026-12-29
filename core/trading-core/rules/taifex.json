@@ -5,7 +5,8 @@
     {"code": "TMF", "multiplier": 10, "listed": 20240729}
   ],
   "tax": [
-    {"from": 19980721, "rate": 0.0005, "official": false, "source": "Pre-2006 rate not confirmed from an official notice; 0.05% is a cautious upper estimate"},
+    {"from": 19980721, "rate": 0.0005, "official": false, "source": "Peer-reviewed study: https://ideas.repec.org/a/wly/jfutmk/v26y2006i12p1195-1216.html"},
+    {"from": 20000501, "rate": 0.00025, "official": false, "source": "Peer-reviewed studies: https://ideas.repec.org/a/wly/jfutmk/v26y2006i12p1195-1216.html and https://ibm.nycu.edu.tw/ibm/cmr/2010_Issue2/30(2)_P61-105.pdf (0.025% until 2005-12-31)"},
     {"from": 20060101, "rate": 0.0001, "official": true, "source": "https://law-out.mof.gov.tw/LawContent.aspx?id=GL006630"},
     {"from": 20081006, "rate": 0.00004, "official": true, "source": "https://law-out.mof.gov.tw/LawContent.aspx?id=GL006630"},
     {"from": 20130401, "rate": 0.00002, "official": true, "source": "https://www.futures.org.tw/static/uploadFile/monthly/monthly_201304_126.pdf ; extended by https://law-out.mof.gov.tw/LawContent.aspx?id=GL010556"}

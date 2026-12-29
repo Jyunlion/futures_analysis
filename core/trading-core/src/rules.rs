@@ -116,6 +116,9 @@ mod tests {
     #[test]
     fn uses_the_rate_of_the_day() {
         let rules = official();
+        assert_eq!(rules.tax_rate(20000429), 0.0005);
+        assert_eq!(rules.tax_rate(20000502), 0.00025);
+        assert_eq!(rules.tax_rate(20051230), 0.00025);
         assert_eq!(rules.tax_rate(20081003), 0.0001);
         assert_eq!(rules.tax_rate(20081006), 0.00004);
         assert_eq!(rules.tax_rate(20130401), 0.00002);
