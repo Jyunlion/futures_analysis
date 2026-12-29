@@ -1,0 +1,49 @@
+{
+  "name": "futures_institutional",
+  "timezone": "Asia/Taipei",
+  "date_format": "YYYY-MM-DD",
+  "note": "Contracts held or traded by investor type.",
+  "available": "18:00 Asia/Taipei on date",
+  "key": [
+    "date",
+    "futures_id",
+    "investor"
+  ],
+  "columns": [
+    {
+      "source": "date",
+      "name": "date",
+      "type": "string"
+    },
+    {
+      "source": "futures_id",
+      "name": "futures_id",
+      "type": "string"
+    },
+    {
+      "source": "institutional_investors",
+      "name": "investor",
+      "type": "string"
+    },
+    {
+      "source": "long_deal_volume",
+      "name": "long_volume",
+      "type": "int64"
+    },
+    {
+      "source": "short_deal_volume",
+      "name": "short_volume",
+      "type": "int64"
+    },
+    {
+      "source": "long_open_interest_balance_volume",
+      "name": "long_open_interest",
+      "type": "int64"
+    },
+    {
+      "source": "short_open_interest_balance_volume",
+      "name": "short_open_interest",
+      "type": "int64"
+    }
+  ]
+}

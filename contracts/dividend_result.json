@@ -1,0 +1,38 @@
+{
+  "name": "dividend_result",
+  "timezone": "Asia/Taipei",
+  "date_format": "YYYY-MM-DD",
+  "note": "date is the ex-dividend date.",
+  "available": "before the open on date",
+  "key": [
+    "date",
+    "stock_id"
+  ],
+  "columns": [
+    {
+      "source": "date",
+      "name": "date",
+      "type": "string"
+    },
+    {
+      "source": "stock_id",
+      "name": "stock_id",
+      "type": "string"
+    },
+    {
+      "source": "before_price",
+      "name": "before_price",
+      "type": "float64"
+    },
+    {
+      "source": "after_price",
+      "name": "after_price",
+      "type": "float64"
+    },
+    {
+      "source": "stock_and_cache_dividend",
+      "name": "dividend",
+      "type": "float64"
+    }
+  ]
+}
