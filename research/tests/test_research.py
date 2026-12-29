@@ -10,7 +10,12 @@ from futures_research.baselines import crash_scenario, hold, trend
 from futures_research.dataset import ContractError, check_contract, load, repair_ranges, split_bounds
 from futures_research.outcomes import block_bootstrap, simulate_year
 from futures_research.paths import CONTRACTS
-from futures_research.volatility_target import volatility_target
+from futures_research.signals import (
+    basis_discount,
+    foreign_position,
+    us_semiconductor_momentum,
+    volatility_target,
+)
 
 COLUMNS = ["date", "contract_month", "session", "open", "high", "low", "close", "settlement", "volume"]
 
@@ -134,3 +139,40 @@ def test_volatility_target_halves_exposure_when_volatility_doubles() -> None:
     assert target[39] / target[-1] == pytest.approx(2.0)
     calm = volatility_target(pl.DataFrame({"date": days, "return": [x / 100 for x in swing]}))["target"]
     assert calm[-1] == 2.0
+
+
+def test_foreign_position_follows_net_open_interest() -> None:
+    days = pl.date_range(date(2020, 1, 1), date(2020, 3, 31), eager=True)
+    n = len(days)
+    rising = pl.DataFrame(
+        {
+            "date": days,
+            "investor": ["外資"] * n,
+            "long_open_interest": list(range(n)),
+            "short_open_interest": [0] * n,
+        }
+    )
+    series = pl.DataFrame({"date": days})
+    target = foreign_position(series, rising)["target"]
+    assert target[58] == 0.0
+    assert target[59:].to_list() == [1.0] * (n - 59)
+    falling = rising.with_columns((-pl.col("long_open_interest")).alias("long_open_interest"))
+    assert foreign_position(series, falling)["target"].sum() == 0.0
+
+
+def test_basis_discount_is_long_only_when_futures_get_cheaper() -> None:
+    days = pl.date_range(date(2020, 1, 1), date(2020, 3, 31), eager=True)
+    marks = [100.0] * (len(days) - 5) + [98.0] * 5
+    series = pl.DataFrame({"date": days, "mark": marks})
+    spot = pl.DataFrame({"date": days, "close": [100.0] * len(days)})
+    target = basis_discount(series, spot)["target"]
+    assert target[-6] == 0.0
+    assert target[-1] == 1.0
+
+
+def test_us_signal_uses_only_sessions_dated_up_to_the_decision_day() -> None:
+    us_days = pl.date_range(date(2020, 1, 1), date(2020, 1, 10), eager=True)
+    closes = [100.0] * 9 + [200.0]
+    index = pl.DataFrame({"date": us_days, "close": closes})
+    series = pl.DataFrame({"date": [date(2020, 1, 9), date(2020, 1, 10), date(2020, 1, 12)]})
+    assert us_semiconductor_momentum(series, index)["target"].to_list() == [0.0, 1.0, 1.0]
