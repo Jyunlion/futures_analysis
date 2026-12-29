@@ -9,6 +9,7 @@ from futures_research.backtest import Backtester, continuous_close, performance
 from futures_research.baselines import crash_scenario, hold, trend
 from futures_research.confirmation import screen
 from futures_research.dataset import ContractError, check_contract, load, repair_ranges, split_bounds
+from futures_research.options import index_neutral_return, leg_cost, put_spreads
 from futures_research.outcomes import block_bootstrap, simulate_year
 from futures_research.paths import CONTRACTS
 from futures_research.signals import (
@@ -300,3 +301,35 @@ def test_expected_dividend_uses_only_the_same_window_of_past_years() -> None:
     assert expected_dividend_yield(query, spot, total)["dividend"].to_list() == pytest.approx([0.01, 0.0])
     unpaid = total.with_columns(pl.when(pl.col("date") < date(2020, 1, 1)).then("price").otherwise(100.0))
     assert expected_dividend_yield(query, spot, unpaid)["dividend"].to_list() == pytest.approx([0.01, 0.0])
+
+
+def test_put_spread_loss_is_capped_and_uses_the_next_open() -> None:
+    decided, entry, later = date(2020, 1, 15), date(2020, 1, 16), date(2020, 2, 19)
+    rows = [
+        (decided, "202001", 10000.0, "put", 0.1, 5),
+        (entry, "202002", 10000.0, "put", 150.0, 10),
+        (entry, "202002", 9900.0, "put", 110.0, 10),
+        (entry, "202002", 9500.0, "put", 0.0, 0),
+        (entry, "202002", 9400.0, "put", 30.0, 10),
+        (later, "202002", 10000.0, "put", 900.0, 10),
+    ]
+    options = pl.DataFrame(
+        rows, schema=["date", "expiry", "strike", "call_put", "open", "volume"], orient="row"
+    )
+    index = pl.DataFrame({"date": [decided], "close": [10050.0]})
+    futures = pl.DataFrame({"date": [entry], "contract_month": ["202002"], "open": [10020.0]})
+    settlements = pl.DataFrame({"date": [later], "expiry": ["202002"], "price": [9000.0]})
+    [spread] = put_spreads(options, index, futures, settlements)
+    assert (spread.entry, spread.short_strike, spread.long_strike) == (entry, 10000.0, 9400.0)
+    assert (spread.credit, spread.payout) == (120.0, 600.0)
+    assert spread.monthly_return(0.0) == pytest.approx(-480 / 10050)
+    assert spread.cost > leg_cost(150.0) + leg_cost(30.0)
+
+
+def test_index_neutral_return_ignores_pure_market_exposure() -> None:
+    market = np.random.default_rng(1).normal(0.01, 0.05, 120)
+    noise = np.random.default_rng(2).normal(0.0, 0.01, 120)
+    assert index_neutral_return(0.5 * market + noise - noise.mean(), market)["p_value"] > 0.05
+    skilled = index_neutral_return(0.5 * market + noise + 0.01, market)
+    assert skilled["p_value"] < 0.001
+    assert skilled["beta"] == pytest.approx(0.5, abs=0.05)
