@@ -7,27 +7,31 @@ only point here. Keep it short: every line costs context in every session.
 <!-- ai-workflow:project:start -->
 ## Project
 
-If a field below is still a placeholder, infer it from the repo (package.json, Makefile, pyproject.toml, go.mod, CI config) and fill it in.
-
-- **What it is:** TODO one sentence.
-- **Stack:** TODO (the language and framework each kind of work uses, runtime versions).
-- **Layout:** TODO (key directories and what lives there).
+- **What it is:** Research, backtesting and later automated trading of swing strategies on Taiwan index futures (TX, MTX, TMF).
+- **Stack:** Go 1.27 downloads data and later runs schedules and services; Python 3.13 + Polars cleans data and does research; Rust 1.100 holds every trading rule and is exposed to Python through PyO3. Parts hand over data as Parquet described in `contracts/`.
+- **Layout:** `ingest/` (Go downloader), `core/` (Rust `trading-core` and its Python binding), `research/` (Python package), `contracts/` (column contracts), `config/` (dataset list, data split), `data/` and `artifacts/` (generated, never committed).
 
 ### Commands
 
-| Purpose   | Command        |
-|-----------|----------------|
-| Install   | `TODO`         |
-| Dev/run   | `TODO`         |
-| Test      | `TODO`         |
-| Lint      | `TODO`         |
-| Typecheck | `TODO`         |
-| Build     | `TODO`         |
-| Audit     | `TODO`         |
+Run each command inside the folder named in the first column.
+
+| Folder | Install | Dev/run | Test | Lint | Typecheck | Build | Audit |
+|---|---|---|---|---|---|---|---|
+| `ingest/` | `go mod download` | `go run ./cmd/ingest -backup /mnt/project-files/raw-backup` | `go test ./...` | `golangci-lint run ./...` | `go vet ./...` | `go build ./...` | `go run golang.org/x/vuln/cmd/govulncheck@latest ./...` |
+| `core/` | `cargo fetch` | via `research/` | `cargo test` | `cargo fmt --check && cargo clippy --all-targets -- -D warnings` | same as lint | `cargo build --release` | `cargo audit` |
+| `research/` | `uv sync` | `uv run python -m futures_research.baselines` | `uv run pytest -q` | `uv run ruff check . && uv run ruff format --check .` | `uv run mypy src` | `uv sync` | `uv run --with pip-audit pip-audit --skip-editable` |
 
 ### Project rules
 
-- TODO project-specific conventions, gotchas, things that must never be changed.
+- Read `docs/status.md` first; it is the one-page handover.
+- Trading rules (sizing, costs, margin, rolling, stops) live only in `core/trading-core`. Never reimplement them elsewhere; Numba or vectorised trials may only screen ideas.
+- Continuous prices are for signals only. Profit and loss use real contract prices.
+- The final test period in `config/splits.json` stays locked. Never set `UNLOCK_FINAL_TEST` or move the split without the owner's approval.
+- Write the reason and pass criteria in `docs/autopilot.md` before running an experiment, and count every variant tried.
+- Research items run one at a time; independent data and engineering work may run in parallel.
+- Always ask the owner before spending money, opening accounts, using real money or merging into `main`.
+- When a site blocks requests, stop and wait; do not work around it.
+- The repository is public: never commit market data, account details or keys.
 - Involvement default: autonomous <!-- autonomous | involved -->
 <!-- ai-workflow:project:end -->
 

@@ -1,12 +1,12 @@
 # 文件索引
 
-這裡列出專案的每份文件與用途。新增、改名或刪除文件時，AI 會同步更新這份索引。還沒出現的文件，會在第一次需要時由 AI 建立。
-
 | 文件 | 用途 |
 |------|------|
-| `docs/plans/` | 較大變更的實作計畫，每份標註狀態與對應的 PR |
-| `docs/design.md` | 使用體驗與視覺設計規範 |
-| `docs/architecture.md` | 資料夾結構、模組依賴、資料庫與 API 規範，以及架構決策紀錄 |
-| `docs/autopilot.md` | 自主開發的需求清單、重大決策與執行紀錄 |
-| `docs/research-updates.md` | 每週排程上網研究後提出的產品建議 |
-| `docs/user-feedback.md` | 模擬使用者實際試用後的回饋，以及和產品負責人討論的結論 |
+| [`status.md`](status.md) | 一頁現況：結論、限制、下一步。新 session 先看這份 |
+| [`data.md`](data.md) | 資料來源、起始日、公布時間與已知問題 |
+| [`backtest.md`](backtest.md) | 回測假設、成本與保證金依據、檢驗規則 |
+| [`architecture.md`](architecture.md) | 資料夾結構、模組依賴、架構決策 |
+| [`autopilot.md`](autopilot.md) | 待研究清單、實驗紀錄、自主開發節奏 |
+| [`plans/`](plans/) | 較大變更的實作計畫 |
+
+`design.md`、`research-updates.md`、`user-feedback.md` 等第一次需要時再建立。
