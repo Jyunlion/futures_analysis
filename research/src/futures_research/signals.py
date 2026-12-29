@@ -16,6 +16,7 @@ REVENUE_DEADLINE = 10
 SHARES_PER_RECEIPT = 5
 WINTER_STARTS = 11
 WINTER_ENDS = 4
+DIVIDEND_YEARS = 3
 FOREIGN_INVESTORS = "外資"
 
 Signal = Callable[[pl.DataFrame], pl.DataFrame]
@@ -47,6 +48,50 @@ def basis_discount(series: pl.DataFrame, spot: pl.DataFrame | None = None) -> pl
         .join(source.select("date", pl.col("close").alias("spot")), on="date", how="left")
         .sort("date")
         .with_columns((pl.col("mark") / pl.col("spot") - 1).alias("basis"))
+    )
+    return long_when(
+        joined, pl.col("basis").rolling_mean(5) < pl.col("basis").rolling_median(REFERENCE_WINDOW)
+    )
+
+
+def expected_dividend_yield(
+    days: pl.DataFrame, spot: pl.DataFrame, total_return: pl.DataFrame
+) -> pl.DataFrame:
+    index = (
+        spot.select("date", pl.col("close").alias("spot"))
+        .join(total_return.select("date", pl.col("price").alias("total")), on="date")
+        .sort("date")
+        .select("date", (pl.col("total") / pl.col("spot")).log().alias("paid"))
+    )
+    month_start = pl.col("contract_month").str.to_date("%Y%m")
+    first_wednesday = month_start + pl.duration(days=(3 - month_start.dt.weekday().cast(pl.Int32)) % 7)
+    frame = days.with_columns((first_wednesday + pl.duration(days=14)).alias("expiry")).sort("date")
+    yields = []
+    for year in range(1, DIVIDEND_YEARS + 1):
+        for edge in ("date", "expiry"):
+            name = f"{edge}_{year}"
+            lookup = frame.select("date", pl.col(edge).dt.offset_by(f"-{year}y").alias("past")).sort("past")
+            found = lookup.join_asof(
+                index.rename({"date": "past", "paid": name}), on="past", strategy="backward"
+            )
+            frame = frame.join(found.select("date", name), on="date", how="left")
+        yields.append(pl.col(f"expiry_{year}") - pl.col(f"date_{year}"))
+    return frame.select(
+        "date", (pl.sum_horizontal(yields, ignore_nulls=False) / DIVIDEND_YEARS).alias("dividend")
+    )
+
+
+def dividend_adjusted_basis(
+    series: pl.DataFrame, spot: pl.DataFrame | None = None, total_return: pl.DataFrame | None = None
+) -> pl.DataFrame:
+    index = load("taiex_daily", "stock_daily") if spot is None else spot
+    total = load("taiex_total_return", "total_return") if total_return is None else total_return
+    days = series.select("date", "contract_month", "mark")
+    joined = (
+        days.join(index.select("date", pl.col("close").alias("spot")), on="date", how="left")
+        .join(expected_dividend_yield(days, index, total), on="date", how="left")
+        .sort("date")
+        .with_columns((pl.col("mark") / pl.col("spot") - 1 + pl.col("dividend")).alias("basis"))
     )
     return long_when(
         joined, pl.col("basis").rolling_mean(5) < pl.col("basis").rolling_median(REFERENCE_WINDOW)
@@ -215,6 +260,7 @@ SIGNALS: dict[str, Signal] = {
     "foreign_position": foreign_position,
     "basis_discount": basis_discount,
     "depositary_premium": depositary_premium,
+    "dividend_adjusted_basis": dividend_adjusted_basis,
     "foreign_and_basis": foreign_and_basis,
     "foreign_spot_buying": foreign_spot_buying,
     "margin_deleveraging": margin_deleveraging,
