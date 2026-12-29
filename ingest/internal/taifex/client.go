@@ -26,6 +26,8 @@ func ReportNamed(name string) (Report, error) {
 	switch name {
 	case "put_call_ratio":
 		return Report{Path: "/3/pcRatioDown", Extension: "csv", Form: putCallForm, Parse: ParsePutCallRatio}, nil
+	case "futures_daily_market":
+		return Report{Path: "/3/futDataDown", Extension: "csv", Form: futuresMarketForm, Parse: ParseFuturesMarket}, nil
 	case "option_final_settlement":
 		return Report{Path: "/5/optIndxFSP", Extension: "html", Form: finalSettlementForm, Parse: ParseFinalSettlement}, nil
 	}

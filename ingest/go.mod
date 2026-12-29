@@ -2,7 +2,10 @@ module github.com/jyunlion/futures_analysis/ingest
 
 go 1.27.5
 
-require github.com/parquet-go/parquet-go v0.34.0
+require (
+	github.com/parquet-go/parquet-go v0.34.0
+	golang.org/x/text v0.45.0
+)
 
 require (
 	github.com/andybalholm/brotli v1.3.0 // indirect
