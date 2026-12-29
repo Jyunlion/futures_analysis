@@ -29,9 +29,12 @@ func TestFetchWaitsWhenBlockedThenSucceeds(t *testing.T) {
 	}))
 	defer server.Close()
 	var slept []time.Duration
-	_, rows, err := newClient(server.URL, &slept).Fetch(context.Background(), Query{Dataset: "x"})
-	if err != nil || rows != 2 {
-		t.Fatalf("rows=%d err=%v", rows, err)
+	body, err := newClient(server.URL, &slept).Fetch(context.Background(), Query{Dataset: "x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rows, err := Parse(body); err != nil || len(rows) != 2 {
+		t.Fatalf("rows=%v err=%v", rows, err)
 	}
 	if len(slept) != 1 || slept[0] != 2*time.Minute {
 		t.Fatalf("expected one 2m wait, got %v", slept)
@@ -46,19 +49,14 @@ func TestFetchStopsAfterRepeatedBlocks(t *testing.T) {
 	}))
 	defer server.Close()
 	var slept []time.Duration
-	_, _, err := newClient(server.URL, &slept).Fetch(context.Background(), Query{Dataset: "x"})
+	_, err := newClient(server.URL, &slept).Fetch(context.Background(), Query{Dataset: "x"})
 	if !errors.Is(err, polite.ErrBlocked) || calls != 3 {
 		t.Fatalf("calls=%d err=%v", calls, err)
 	}
 }
 
-func TestFetchRejectsErrorEnvelope(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(`{"status":400,"msg":"level"}`))
-	}))
-	defer server.Close()
-	var slept []time.Duration
-	if _, _, err := newClient(server.URL, &slept).Fetch(context.Background(), Query{Dataset: "x"}); err == nil {
+func TestParseRejectsErrorEnvelope(t *testing.T) {
+	if _, err := Parse([]byte(`{"status":400,"msg":"level"}`)); err == nil {
 		t.Fatal("expected an error")
 	}
 }

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"log/slog"
@@ -20,14 +21,21 @@ import (
 	"github.com/jyunlion/futures_analysis/ingest/internal/taifex"
 )
 
+const (
+	finmindProvider = "finmind"
+	taifexProvider  = "taifex_put_call_ratio"
+)
+
 type source struct {
-	Name       string `json:"name"`
-	Remote     string `json:"remote"`
-	DataID     string `json:"data_id"`
-	Contract   string `json:"contract"`
-	StartYear  int    `json:"start_year"`
-	ChunkYears int    `json:"chunk_years"`
-	Provider   string `json:"provider"`
+	Name        string `json:"name"`
+	Remote      string `json:"remote"`
+	DataID      string `json:"data_id"`
+	Contract    string `json:"contract"`
+	StartYear   int    `json:"start_year"`
+	ChunkYears  int    `json:"chunk_years"`
+	ChunkMonths int    `json:"chunk_months"`
+	Partitioned bool   `json:"partitioned"`
+	Provider    string `json:"provider"`
 }
 
 type config struct {
@@ -84,101 +92,114 @@ func run(ctx context.Context, configPath, contracts, data, backup, through strin
 	}
 	client := &finmind.Client{BaseURL: cfg.BaseURL, Token: os.Getenv("FINMIND_TOKEN"), HTTP: newHTTP()}
 	exchange := &taifex.Client{BaseURL: cfg.TaifexURL, HTTP: newHTTP()}
-	for _, src := range cfg.Datasets {
-		var err error
+	download := func(src source) error {
 		switch src.Provider {
-		case "":
-			err = ingest(ctx, client, archive, src, contracts, data, end)
-		case "taifex_put_call_ratio":
-			err = ingestPutCallRatio(ctx, exchange, archive, src, contracts, data, end)
-		default:
-			err = fmt.Errorf("unknown provider %q", src.Provider)
+		case finmindProvider:
+			return ingest(ctx, archive, src, contracts, data, end, "json", func(ctx context.Context, part chunk) ([]byte, error) {
+				return client.Fetch(ctx, finmind.Query{Dataset: src.Remote, DataID: src.DataID, Start: part.first, End: part.last})
+			}, finmind.Parse)
+		case taifexProvider:
+			return ingest(ctx, archive, src, contracts, data, end, "csv", func(ctx context.Context, part chunk) ([]byte, error) {
+				return exchange.PutCallRatio(ctx, part.first, part.last)
+			}, taifex.ParsePutCallRatio)
 		}
-		if err != nil {
-			return fmt.Errorf("%s: %w", src.Name, err)
-		}
+		return fmt.Errorf("unknown provider %q", src.Provider)
 	}
-	return nil
+	return eachProvider(cfg.Datasets, download)
 }
 
-func ingest(ctx context.Context, client *finmind.Client, archive *store.Store, src source, contracts, data string, end time.Time) error {
+func eachProvider(datasets []source, download func(source) error) error {
+	queues := map[string][]source{}
+	for _, src := range datasets {
+		queues[src.Provider] = append(queues[src.Provider], src)
+	}
+	failures := make(chan error, len(queues))
+	for _, queue := range queues {
+		go func() {
+			for _, src := range queue {
+				if err := download(src); err != nil {
+					failures <- fmt.Errorf("%s: %w", src.Name, err)
+					return
+				}
+			}
+			failures <- nil
+		}()
+	}
+	var failed error
+	for range queues {
+		failed = errors.Join(failed, <-failures)
+	}
+	return failed
+}
+
+type fetcher func(ctx context.Context, part chunk) ([]byte, error)
+
+type parser func(body []byte) ([]map[string]any, error)
+
+func ingest(ctx context.Context, archive *store.Store, src source, contracts, data string, end time.Time, extension string, fetch fetcher, parse parser) error {
 	contract, err := dataset.LoadContract(contracts, src.Contract)
 	if err != nil {
 		return err
 	}
-	if src.ChunkYears < 1 {
-		return fmt.Errorf("chunk_years must be at least 1, got %d", src.ChunkYears)
+	parts, err := chunksOf(src, end)
+	if err != nil {
+		return err
 	}
 	var rows []map[string]any
-	for year := src.StartYear; year <= end.Year(); year += src.ChunkYears {
-		lastYear := year + src.ChunkYears - 1
-		through := min(fmt.Sprintf("%d-12-31", lastYear), end.Format(time.DateOnly))
-		key := fmt.Sprintf("%s/%s.json.gz", src.Name, chunkLabel(year, lastYear))
-		if !archive.IsComplete(key, through) {
-			body, count, err := client.Fetch(ctx, finmind.Query{Dataset: src.Remote, DataID: src.DataID, Start: fmt.Sprintf("%d-01-01", year), End: through})
+	for _, part := range parts {
+		key := fmt.Sprintf("%s/%s.%s.gz", src.Name, part.label, extension)
+		partition := filepath.Join(src.Name, part.label)
+		complete := archive.IsComplete(key, part.last)
+		if complete && src.Partitioned && exists(bronzePath(data, partition)) {
+			continue
+		}
+		if !complete {
+			body, err := fetch(ctx, part)
 			if err != nil {
 				return err
 			}
-			if err := archive.Save(key, through, body, count); err != nil {
+			parsed, err := parse(body)
+			if err != nil {
 				return err
 			}
-			slog.Info("fetched", "dataset", src.Name, "year", year, "rows", count)
+			if err := archive.Save(key, part.last, body, len(parsed)); err != nil {
+				return err
+			}
+			slog.Info("fetched", "dataset", src.Name, "part", part.label, "rows", len(parsed))
 		}
 		body, err := archive.Load(key)
 		if err != nil {
 			return err
 		}
-		chunk, err := dataset.Decode(contract, body)
+		parsed, err := parse(body)
 		if err != nil {
 			return err
 		}
-		rows = append(rows, chunk...)
+		converted, err := dataset.Convert(contract, parsed)
+		if err != nil {
+			return err
+		}
+		if src.Partitioned {
+			if err := writeBronze(contract, converted, data, partition); err != nil {
+				return err
+			}
+			continue
+		}
+		rows = append(rows, converted...)
+	}
+	if src.Partitioned {
+		return nil
 	}
 	return writeBronze(contract, rows, data, src.Name)
 }
 
-func ingestPutCallRatio(ctx context.Context, client *taifex.Client, archive *store.Store, src source, contracts, data string, end time.Time) error {
-	contract, err := dataset.LoadContract(contracts, src.Contract)
-	if err != nil {
-		return err
-	}
-	var rows []map[string]any
-	for month := time.Date(src.StartYear, 1, 1, 0, 0, 0, 0, time.UTC); !month.After(end); month = month.AddDate(0, 1, 0) {
-		last := month.AddDate(0, 1, -1)
-		if last.After(end) {
-			last = end
-		}
-		key := fmt.Sprintf("%s/%s.csv.gz", src.Name, month.Format("2006-01"))
-		through := last.Format(time.DateOnly)
-		if !archive.IsComplete(key, through) {
-			body, err := client.PutCallRatio(ctx, month, last)
-			if err != nil {
-				return err
-			}
-			parsed, err := taifex.ParsePutCallRatio(body)
-			if err != nil {
-				return err
-			}
-			if err := archive.Save(key, through, body, len(parsed)); err != nil {
-				return err
-			}
-			slog.Info("fetched", "dataset", src.Name, "month", month.Format("2006-01"), "rows", len(parsed))
-		}
-		body, err := archive.Load(key)
-		if err != nil {
-			return err
-		}
-		parsed, err := taifex.ParsePutCallRatio(body)
-		if err != nil {
-			return err
-		}
-		chunk, err := dataset.Convert(contract, parsed)
-		if err != nil {
-			return err
-		}
-		rows = append(rows, chunk...)
-	}
-	return writeBronze(contract, rows, data, src.Name)
+func bronzePath(data, name string) string {
+	return filepath.Join(data, "bronze", name+".parquet")
+}
+
+func exists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
 }
 
 func writeBronze(contract dataset.Contract, rows []map[string]any, data, name string) error {
@@ -186,12 +207,5 @@ func writeBronze(contract dataset.Contract, rows []map[string]any, data, name st
 	if err != nil {
 		return err
 	}
-	return store.WriteAtomic(filepath.Join(data, "bronze", name+".parquet"), encoded)
-}
-
-func chunkLabel(first, last int) string {
-	if first == last {
-		return fmt.Sprint(first)
-	}
-	return fmt.Sprintf("%d-%d", first, last)
+	return store.WriteAtomic(bronzePath(data, name), encoded)
 }

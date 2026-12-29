@@ -25,8 +25,8 @@ type Client struct {
 	HTTP    *polite.Client
 }
 
-func (c *Client) PutCallRatio(ctx context.Context, start, end time.Time) ([]byte, error) {
-	form := url.Values{"queryStartDate": {start.Format(taifexDate)}, "queryEndDate": {end.Format(taifexDate)}}
+func (c *Client) PutCallRatio(ctx context.Context, first, last string) ([]byte, error) {
+	form := url.Values{"queryStartDate": {strings.ReplaceAll(first, "-", "/")}, "queryEndDate": {strings.ReplaceAll(last, "-", "/")}}
 	return c.HTTP.Fetch(ctx, "put_call_ratio", func(ctx context.Context) (*http.Request, error) {
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.BaseURL+"/pcRatioDown", strings.NewReader(form.Encode()))
 		if err == nil {

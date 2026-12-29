@@ -23,14 +23,8 @@ type Query struct {
 	End     string
 }
 
-type envelope struct {
-	Status int               `json:"status"`
-	Msg    string            `json:"msg"`
-	Data   []json.RawMessage `json:"data"`
-}
-
-func (c *Client) Fetch(ctx context.Context, q Query) ([]byte, int, error) {
-	body, err := c.HTTP.Fetch(ctx, q.Dataset, func(ctx context.Context) (*http.Request, error) {
+func (c *Client) Fetch(ctx context.Context, q Query) ([]byte, error) {
+	return c.HTTP.Fetch(ctx, q.Dataset, func(ctx context.Context) (*http.Request, error) {
 		params := url.Values{"dataset": {q.Dataset}, "start_date": {q.Start}, "end_date": {q.End}}
 		if q.DataID != "" {
 			params.Set("data_id", q.DataID)
@@ -41,20 +35,19 @@ func (c *Client) Fetch(ctx context.Context, q Query) ([]byte, int, error) {
 		}
 		return req, err
 	})
-	if err != nil {
-		return nil, 0, err
-	}
-	rows, err := countRows(body)
-	return body, rows, err
 }
 
-func countRows(body []byte) (int, error) {
-	var parsed envelope
+func Parse(body []byte) ([]map[string]any, error) {
+	var parsed struct {
+		Status int              `json:"status"`
+		Msg    string           `json:"msg"`
+		Data   []map[string]any `json:"data"`
+	}
 	if err := json.Unmarshal(body, &parsed); err != nil {
-		return 0, fmt.Errorf("decode response: %w", err)
+		return nil, fmt.Errorf("decode response: %w", err)
 	}
 	if parsed.Status != http.StatusOK || parsed.Data == nil {
-		return 0, fmt.Errorf("remote reported status %d: %s", parsed.Status, parsed.Msg)
+		return nil, fmt.Errorf("remote reported status %d: %s", parsed.Status, parsed.Msg)
 	}
-	return len(parsed.Data), nil
+	return parsed.Data, nil
 }

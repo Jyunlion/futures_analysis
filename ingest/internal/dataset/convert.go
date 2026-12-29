@@ -33,16 +33,6 @@ func LoadContract(dir, name string) (Contract, error) {
 	return contract, json.Unmarshal(raw, &contract)
 }
 
-func Decode(contract Contract, body []byte) ([]map[string]any, error) {
-	var envelope struct {
-		Data []map[string]any `json:"data"`
-	}
-	if err := json.Unmarshal(body, &envelope); err != nil {
-		return nil, err
-	}
-	return Convert(contract, envelope.Data)
-}
-
 func Convert(contract Contract, sources []map[string]any) ([]map[string]any, error) {
 	rows := make([]map[string]any, 0, len(sources))
 	for index, source := range sources {
