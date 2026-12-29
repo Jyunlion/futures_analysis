@@ -54,10 +54,10 @@ func (c *Client) Fetch(ctx context.Context, label string, build RequestBuilder) 
 		case isBlocked(status):
 			blocked++
 			if blocked > c.MaxBlockedWaits {
-				return nil, fmt.Errorf("%s: status %d: %w", label, status, ErrBlocked)
+				return nil, fmt.Errorf("%s: status %d: %w: %.300s", label, status, ErrBlocked, body)
 			}
 			wait := max(c.BlockedWait, retryAfter)
-			slog.Warn("blocked by remote, waiting", "dataset", label, "status", status, "wait", wait)
+			slog.Warn("blocked by remote, waiting", "dataset", label, "status", status, "wait", wait, "message", fmt.Sprintf("%.300s", body))
 			if err := c.Sleep(ctx, wait); err != nil {
 				return nil, err
 			}
