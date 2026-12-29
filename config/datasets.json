@@ -32,7 +32,7 @@
     {"name": "tsmc_daily", "provider": "finmind", "remote": "TaiwanStockPrice", "data_id": "2330", "contract": "stock_daily", "start_year": 1998, "chunk_years": 10},
     {"name": "txo_final_settlement", "provider": "taifex", "remote": "option_final_settlement", "contract": "final_settlement", "start_year": 2002, "chunk_years": 4},
     {"name": "put_call_ratio", "provider": "taifex", "remote": "put_call_ratio", "contract": "put_call_ratio", "start_year": 2002, "chunk_months": 1},
-    {"name": "stock_futures_daily", "provider": "finmind", "remote": "TaiwanFuturesDaily", "each_id": {"file": "stock_futures_underlyings.json", "column": "code", "pattern": "^[A-Z]{2}F$"}, "contract": "futures_daily", "start_year": 2010, "chunk_years": 20, "partitioned": true},
+    {"name": "futures_market", "provider": "taifex", "remote": "futures_daily_market", "contract": "futures_market", "start_year": 2010, "chunk_months": 1, "partitioned": true},
     {"name": "txo_daily", "provider": "finmind", "remote": "TaiwanOptionDaily", "data_id": "TXO", "contract": "option_daily", "start_year": 2002, "chunk_months": 1, "partitioned": true}
   ]
 }
