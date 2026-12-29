@@ -1,5 +1,6 @@
 import json
 from datetime import date
+from pathlib import Path
 
 import numpy as np
 import polars as pl
@@ -8,7 +9,14 @@ import pytest
 from futures_research.backtest import Backtester, continuous_close, performance
 from futures_research.baselines import crash_scenario, hold, trend
 from futures_research.confirmation import screen
-from futures_research.dataset import ContractError, check_contract, load, repair_ranges, split_bounds
+from futures_research.dataset import (
+    ContractError,
+    check_contract,
+    load,
+    load_partitions,
+    repair_ranges,
+    split_bounds,
+)
 from futures_research.options import index_neutral_return, leg_cost, put_spreads
 from futures_research.outcomes import block_bootstrap, simulate_year
 from futures_research.paths import CONTRACTS
@@ -30,6 +38,7 @@ from futures_research.signals import (
     volatility_target,
     winter_half,
 )
+from futures_research.stock_futures import front_month, tradable_by_month
 
 COLUMNS = ["date", "contract_month", "session", "open", "high", "low", "close", "settlement", "volume"]
 
@@ -333,3 +342,31 @@ def test_index_neutral_return_ignores_pure_market_exposure() -> None:
     skilled = index_neutral_return(0.5 * market + noise + 0.01, market)
     assert skilled["p_value"] < 0.001
     assert skilled["beta"] == pytest.approx(0.5, abs=0.05)
+
+
+def test_partitions_never_expose_the_final_test_period(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("UNLOCK_FINAL_TEST", raising=False)
+    for code, day in (("CDF", "2021-12-30"), ("CAF", "2022-01-03")):
+        folder = tmp_path / "stock" / code
+        folder.mkdir(parents=True)
+        pl.DataFrame([futures_row(day) | {"futures_id": code}]).write_parquet(folder / "2010-2029.parquet")
+    loaded = load_partitions("stock", "futures_daily", pl.lit(True), tmp_path)
+    assert loaded["futures_id"].to_list() == ["CDF"]
+
+
+def test_tradable_count_uses_front_month_volume() -> None:
+    days = pl.date_range(date(2020, 3, 1), date(2020, 3, 25), eager=True)
+    rows = [
+        (day, code, month, "position", volume)
+        for day in days
+        for code, volume in (("CDF", 500), ("ZZF", 5))
+        for month in ("202003", "202004")
+    ]
+    bars = pl.DataFrame(
+        rows, schema=["date", "futures_id", "contract_month", "session", "volume"], orient="row"
+    )
+    front = front_month(bars)
+    assert front["contract_month"].unique().to_list() == ["202003"]
+    assert tradable_by_month(front).row(0) == ("2020-03", 2, 1)

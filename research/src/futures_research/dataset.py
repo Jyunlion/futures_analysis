@@ -42,6 +42,13 @@ def load(name: str, contract_name: str, bronze: Path = BRONZE) -> pl.DataFrame:
     return frame.filter(pl.col("date") < split_bounds("final_test")[0])
 
 
+def load_partitions(name: str, contract_name: str, keep: pl.Expr, bronze: Path = BRONZE) -> pl.DataFrame:
+    end = None if final_test_unlocked() else f"{split_bounds('final_test')[0]}"
+    allowed = keep if end is None else keep & (pl.col("date") < end)
+    frames = [pl.read_parquet(path).filter(allowed) for path in sorted((bronze / name).rglob("*.parquet"))]
+    return check_contract(pl.concat(frames), contract_name)
+
+
 def repair_ranges(bars: pl.DataFrame) -> pl.DataFrame:
     low = pl.when(pl.col("low") > 0).then("low").otherwise("open")
     return bars.with_columns(
