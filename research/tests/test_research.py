@@ -32,6 +32,7 @@ from futures_research.signals import (
     month_turn,
     panic_rebound,
     put_call_open_interest,
+    retail_positioning,
     revenue_acceleration,
     strong_currency,
     us_semiconductor_momentum,
@@ -181,6 +182,33 @@ def test_foreign_position_follows_net_open_interest() -> None:
     assert target[59:].to_list() == [1.0] * (n - 59)
     falling = rising.with_columns((-pl.col("long_open_interest")).alias("long_open_interest"))
     assert foreign_position(series, falling)["target"].sum() == 0.0
+
+
+def test_retail_positioning_counts_weekly_contracts_and_ignores_spreads() -> None:
+    days = pl.date_range(date(2020, 1, 1), date(2020, 3, 31), eager=True)
+    n = len(days)
+    institutions = pl.DataFrame(
+        {
+            "date": [*days, *days],
+            "investor": ["外資"] * n + ["自營商"] * n,
+            "long_open_interest": [0] * (2 * n - 1) + [10],
+            "short_open_interest": [16] * n + [0] * n,
+        }
+    )
+    contracts = pl.concat(
+        pl.DataFrame(
+            {
+                "date": days,
+                "contract_month": [month] * n,
+                "session": ["position"] * n,
+                "open_interest": [held] * (n - 2) + [later, held],
+            }
+        )
+        for month, held, later in (("202001", 64, 64), ("202001W1", 64, 192), ("202001/202002", 9, 900))
+    )
+    target = retail_positioning(pl.DataFrame({"date": days}), institutions, contracts)["target"]
+    assert target[:-2].sum() == 0.0
+    assert target[-2:].to_list() == [1.0, 1.0]
 
 
 def test_basis_discount_is_long_only_when_futures_get_cheaper() -> None:

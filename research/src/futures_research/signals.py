@@ -41,6 +41,29 @@ def foreign_position(series: pl.DataFrame, positions: pl.DataFrame | None = None
     return long_when(joined, pl.col("net") > pl.col("net").rolling_mean(REFERENCE_WINDOW))
 
 
+def retail_positioning(
+    series: pl.DataFrame, positions: pl.DataFrame | None = None, contracts: pl.DataFrame | None = None
+) -> pl.DataFrame:
+    institutions = load("mtx_institutional", "futures_institutional") if positions is None else positions
+    bars = load("mtx_daily", "futures_daily") if contracts is None else contracts
+    net = institutions.group_by("date").agg(
+        (pl.col("long_open_interest") - pl.col("short_open_interest")).sum().alias("institutional")
+    )
+    outstanding = (
+        bars.filter(pl.col("session") == "position", ~pl.col("contract_month").str.contains("/"))
+        .group_by("date")
+        .agg(pl.col("open_interest").sum().alias("outstanding"))
+    )
+    joined = (
+        series.select("date")
+        .join(net, on="date", how="left")
+        .join(outstanding, on="date", how="left")
+        .sort("date")
+        .with_columns((-pl.col("institutional") / pl.col("outstanding")).alias("retail"))
+    )
+    return long_when(joined, pl.col("retail") < pl.col("retail").rolling_mean(REFERENCE_WINDOW))
+
+
 def basis_discount(series: pl.DataFrame, spot: pl.DataFrame | None = None) -> pl.DataFrame:
     source = load("taiex_daily", "stock_daily") if spot is None else spot
     joined = (
@@ -267,6 +290,7 @@ SIGNALS: dict[str, Signal] = {
     "month_turn": month_turn,
     "panic_rebound": panic_rebound,
     "put_call_open_interest": put_call_open_interest,
+    "retail_positioning": retail_positioning,
     "revenue_acceleration": revenue_acceleration,
     "strong_currency": strong_currency,
     "us_semiconductor_momentum": us_semiconductor_momentum,
