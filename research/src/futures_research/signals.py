@@ -9,6 +9,7 @@ VOLATILITY_WINDOW = 20
 MAX_LEVERAGE = 2.0
 REFERENCE_WINDOW = 60
 MONTH = 20
+FIRST_DAYS_OF_MONTH = 3
 FOREIGN_INVESTORS = "外資"
 
 Signal = Callable[[pl.DataFrame], pl.DataFrame]
@@ -71,6 +72,17 @@ def margin_deleveraging(series: pl.DataFrame, balances: pl.DataFrame | None = No
     return long_when(joined, pl.col("balance") < pl.col("balance").shift(MONTH))
 
 
+def month_turn(series: pl.DataFrame) -> pl.DataFrame:
+    month = pl.col("date").dt.truncate("1mo")
+    days = series.select("date").sort("date")
+    ranked = days.with_columns(
+        pl.int_range(1, pl.len() + 1).over(month).alias("from_start"),
+        (pl.len().over(month) - pl.int_range(pl.len()).over(month)).alias("from_end"),
+    )
+    held = (pl.col("from_end") == 1) | (pl.col("from_start") <= FIRST_DAYS_OF_MONTH)
+    return long_when(ranked, held.shift(-1))
+
+
 def average_of(*targets: pl.DataFrame) -> pl.DataFrame:
     combined = targets[0]
     for index, other in enumerate(targets[1:]):
@@ -94,5 +106,6 @@ SIGNALS: dict[str, Signal] = {
     "foreign_and_basis": foreign_and_basis,
     "foreign_spot_buying": foreign_spot_buying,
     "margin_deleveraging": margin_deleveraging,
+    "month_turn": month_turn,
     "us_semiconductor_momentum": us_semiconductor_momentum,
 }

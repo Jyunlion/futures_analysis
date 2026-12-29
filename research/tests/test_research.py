@@ -17,6 +17,7 @@ from futures_research.signals import (
     foreign_position,
     foreign_spot_buying,
     margin_deleveraging,
+    month_turn,
     us_semiconductor_momentum,
     volatility_target,
 )
@@ -211,3 +212,11 @@ def test_screen_detects_a_real_signal_and_rejects_noise() -> None:
     assert screen(series, pl.DataFrame({"date": days, "target": target}))["p_value"] < 0.01
     noise = pl.DataFrame({"date": days, "target": rng.integers(0, 2, n).astype(float)})
     assert screen(series, noise)["p_value"] > 0.05
+
+
+def test_month_turn_decides_one_day_ahead() -> None:
+    days = pl.date_range(date(2020, 1, 28), date(2020, 2, 7), eager=True)
+    target = month_turn(pl.DataFrame({"date": days}))
+    held = target.filter(pl.col("target") == 1.0)["date"].to_list()
+    decisions = [date(2020, 1, 30), date(2020, 1, 31), date(2020, 2, 1), date(2020, 2, 2)]
+    assert [day for day in held if day >= date(2020, 1, 30) and day < date(2020, 2, 6)] == decisions
