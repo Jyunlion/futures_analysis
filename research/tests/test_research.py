@@ -14,6 +14,8 @@ from futures_research.signals import (
     average_of,
     basis_discount,
     foreign_position,
+    foreign_spot_buying,
+    margin_deleveraging,
     us_semiconductor_momentum,
     volatility_target,
 )
@@ -184,3 +186,15 @@ def test_average_of_signals_gives_partial_exposure() -> None:
     first = pl.DataFrame({"date": days, "target": [1.0, 1.0, 0.0]})
     second = pl.DataFrame({"date": days, "target": [1.0, 0.0, 0.0]})
     assert average_of(first, second)["target"].to_list() == [1.0, 0.5, 0.0]
+
+
+def test_flow_signals_wait_for_a_full_month_of_data() -> None:
+    days = pl.date_range(date(2020, 1, 1), date(2020, 1, 31), eager=True)
+    series = pl.DataFrame({"date": days})
+    n = len(days)
+    flows = pl.DataFrame(
+        {"date": days, "investor": ["Foreign_Investor"] * n, "buy": [2] * n, "sell": [1] * n}
+    )
+    assert foreign_spot_buying(series, flows)["target"].to_list() == [0.0] * 19 + [1.0] * (n - 19)
+    balances = pl.DataFrame({"date": days, "item": ["MarginPurchase"] * n, "balance": list(range(n, 0, -1))})
+    assert margin_deleveraging(series, balances)["target"].to_list() == [0.0] * 20 + [1.0] * (n - 20)
