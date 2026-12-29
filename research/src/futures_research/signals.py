@@ -10,6 +10,9 @@ MAX_LEVERAGE = 2.0
 REFERENCE_WINDOW = 60
 MONTH = 20
 FIRST_DAYS_OF_MONTH = 3
+YEAR = 252
+PANIC_QUANTILE = 0.8
+REVENUE_DEADLINE = 10
 FOREIGN_INVESTORS = "外資"
 
 Signal = Callable[[pl.DataFrame], pl.DataFrame]
@@ -83,6 +86,44 @@ def month_turn(series: pl.DataFrame) -> pl.DataFrame:
     return long_when(ranked, held.shift(-1))
 
 
+def put_call_open_interest(series: pl.DataFrame, totals: pl.DataFrame | None = None) -> pl.DataFrame:
+    source = load("put_call_ratio", "put_call_ratio") if totals is None else totals
+    ratio = source.select("date", (pl.col("put_open_interest") / pl.col("call_open_interest")).alias("ratio"))
+    joined = series.select("date").join(ratio, on="date", how="left").sort("date")
+    return long_when(joined, pl.col("ratio") > pl.col("ratio").rolling_mean(REFERENCE_WINDOW))
+
+
+def panic_rebound(series: pl.DataFrame) -> pl.DataFrame:
+    measured = series.sort("date").with_columns(
+        pl.col("return").rolling_std(VOLATILITY_WINDOW).alias("volatility")
+    )
+    return long_when(
+        measured,
+        pl.col("volatility") > pl.col("volatility").rolling_quantile(PANIC_QUANTILE, "linear", YEAR),
+    )
+
+
+def strong_currency(series: pl.DataFrame, quotes: pl.DataFrame | None = None) -> pl.DataFrame:
+    source = load("usd_twd", "exchange_rate") if quotes is None else quotes
+    rate = source.filter(pl.col("spot_buy") > 0, pl.col("spot_sell") > 0).select(
+        "date", ((pl.col("spot_buy") + pl.col("spot_sell")) / 2).alias("rate")
+    )
+    joined = series.select("date").sort("date").join_asof(rate.sort("date"), on="date", strategy="backward")
+    return long_when(joined, pl.col("rate") < pl.col("rate").shift(MONTH))
+
+
+def revenue_acceleration(series: pl.DataFrame, revenue: pl.DataFrame | None = None) -> pl.DataFrame:
+    source = load("tsmc_revenue", "month_revenue") if revenue is None else revenue
+    quarter = pl.col("revenue").rolling_sum(3)
+    growth = source.sort("date").select(
+        (pl.col("date") + pl.duration(days=REVENUE_DEADLINE - 1)).alias("date"),
+        (quarter / quarter.shift(12) - 1).alias("growth"),
+    )
+    accelerating = growth.select("date", (pl.col("growth") > pl.col("growth").shift(3)).alias("accelerating"))
+    joined = series.select("date").sort("date").join_asof(accelerating, on="date", strategy="backward")
+    return long_when(joined, pl.col("accelerating"))
+
+
 def average_of(*targets: pl.DataFrame) -> pl.DataFrame:
     combined = targets[0]
     for index, other in enumerate(targets[1:]):
@@ -99,7 +140,39 @@ def foreign_and_basis(
     return combined.filter(pl.col("date") >= first_foreign_signal)
 
 
+def equal_weight(targets: list[pl.DataFrame]) -> pl.DataFrame:
+    combined = targets[0].select("date")
+    for index, target in enumerate(targets):
+        first_signal = target.filter(pl.col("target") > 0)["date"].min()
+        started = target.filter(pl.col("date") >= first_signal).rename({"target": f"target_{index}"})
+        combined = combined.join(started, on="date", how="left")
+    votes = pl.exclude("date")
+    return (
+        combined.filter(pl.sum_horizontal(votes.is_not_null()) * 2 >= len(targets))
+        .select("date", pl.mean_horizontal(votes).alias("target"))
+        .sort("date")
+    )
+
+
+def all_signals(series: pl.DataFrame) -> pl.DataFrame:
+    return equal_weight([signal(series) for signal in COMBINED_SIGNALS])
+
+
+COMBINED_SIGNALS: tuple[Signal, ...] = (
+    foreign_position,
+    basis_discount,
+    us_semiconductor_momentum,
+    foreign_spot_buying,
+    put_call_open_interest,
+    margin_deleveraging,
+    panic_rebound,
+    month_turn,
+    strong_currency,
+    revenue_acceleration,
+)
+
 SIGNALS: dict[str, Signal] = {
+    "all_signals": all_signals,
     "volatility_target": volatility_target,
     "foreign_position": foreign_position,
     "basis_discount": basis_discount,
@@ -107,5 +180,9 @@ SIGNALS: dict[str, Signal] = {
     "foreign_spot_buying": foreign_spot_buying,
     "margin_deleveraging": margin_deleveraging,
     "month_turn": month_turn,
+    "panic_rebound": panic_rebound,
+    "put_call_open_interest": put_call_open_interest,
+    "revenue_acceleration": revenue_acceleration,
+    "strong_currency": strong_currency,
     "us_semiconductor_momentum": us_semiconductor_momentum,
 }
