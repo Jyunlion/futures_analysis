@@ -3,6 +3,7 @@ import json
 import polars as pl
 
 from futures_research.dataset import load_partitions
+from futures_research.paths import CONFIG
 
 MIN_VOLUME = 100
 VOLUME_WINDOW = 20
@@ -36,15 +37,40 @@ def tradable_by_month(front: pl.DataFrame) -> pl.DataFrame:
     )
 
 
-def main() -> None:
-    bars = load_partitions("stock_futures_daily", "futures_daily", pl.col("session") == "position")
-    months = tradable_by_month(front_month(bars))
-    audited = months.filter(pl.col("month") >= AUDIT_FROM)
-    enough = audited["tradable"].min()
-    print(months.gather_every(6).write_csv())
-    print(
-        json.dumps({"fewest_tradable": enough, "passes": isinstance(enough, int) and enough >= MIN_CONTRACTS})
+def load_stock_futures() -> pl.DataFrame:
+    underlyings = pl.DataFrame(json.loads((CONFIG / "stock_futures_underlyings.json").read_text()))
+    ordinary = (pl.col("session") == "position") & pl.col("contract_month").str.contains(r"^\d{6}$")
+    return load_partitions(
+        "futures_market",
+        "futures_market",
+        ordinary & pl.col("futures_id").is_in(underlyings["code"].to_list()),
+    ).join(underlyings.select(pl.col("code").alias("futures_id"), "stock_id"), on="futures_id")
+
+
+def quoted_half_spread(front: pl.DataFrame) -> pl.DataFrame:
+    bid, ask = pl.col("best_bid"), pl.col("best_ask")
+    return (
+        front.filter(bid > 0, ask > bid, pl.col("volume") >= MIN_VOLUME)
+        .group_by(pl.col("date").dt.year().alias("year"))
+        .agg(
+            ((ask - bid) / (ask + bid)).median().alias("median"),
+            ((ask - bid) / (ask + bid)).quantile(0.9).alias("worst_tenth"),
+        )
+        .sort("year")
     )
+
+
+def main() -> None:
+    front = front_month(load_stock_futures())
+    months = tradable_by_month(front)
+    fewest = months.filter(pl.col("month") >= AUDIT_FROM)["tradable"].to_list()
+    report = {
+        "fewest_tradable": min(fewest),
+        "passes": min(fewest) >= MIN_CONTRACTS,
+        "months": months.rows(),
+        "quoted_half_spread": quoted_half_spread(front).rows(),
+    }
+    print(json.dumps(report))
 
 
 if __name__ == "__main__":

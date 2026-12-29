@@ -38,7 +38,7 @@ from futures_research.signals import (
     volatility_target,
     winter_half,
 )
-from futures_research.stock_futures import front_month, tradable_by_month
+from futures_research.stock_futures import front_month, quoted_half_spread, tradable_by_month
 
 COLUMNS = ["date", "contract_month", "session", "open", "high", "low", "close", "settlement", "volume"]
 
@@ -370,3 +370,15 @@ def test_tradable_count_uses_front_month_volume() -> None:
     front = front_month(bars)
     assert front["contract_month"].unique().to_list() == ["202003"]
     assert tradable_by_month(front).row(0) == ("2020-03", 2, 1)
+
+
+def test_half_spread_ignores_missing_quotes() -> None:
+    front = pl.DataFrame(
+        {
+            "date": [date(2020, 3, 2)] * 3,
+            "best_bid": [99.0, 0.0, 99.0],
+            "best_ask": [101.0, 101.0, 0.0],
+            "volume": [500, 500, 500],
+        }
+    )
+    assert quoted_half_spread(front).row(0) == pytest.approx((2020, 0.01, 0.01))
