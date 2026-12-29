@@ -16,6 +16,7 @@ from futures_research.signals import (
     basis_discount,
     depositary_premium,
     equal_weight,
+    expected_dividend_yield,
     foreign_position,
     foreign_spot_buying,
     margin_deleveraging,
@@ -288,3 +289,14 @@ def test_depositary_premium_converts_five_shares_at_the_exchange_rate() -> None:
     target = depositary_premium(pl.DataFrame({"date": days}), receipts, shares, quotes)["target"]
     assert target[-1] == 1.0
     assert target[:-1].sum() == 0.0
+
+
+def test_expected_dividend_uses_only_the_same_window_of_past_years() -> None:
+    days = pl.date_range(date(2017, 1, 1), date(2020, 7, 31), eager=True)
+    paid = [sum(day >= date(year, 7, 10) for year in (2017, 2018, 2019, 2020)) for day in days]
+    spot = pl.DataFrame({"date": days, "close": [100.0] * len(days)})
+    total = pl.DataFrame({"date": days, "price": [100.0 * float(np.exp(0.01 * count)) for count in paid]})
+    query = pl.DataFrame({"date": [date(2020, 7, 1), date(2020, 7, 13)], "contract_month": ["202007"] * 2})
+    assert expected_dividend_yield(query, spot, total)["dividend"].to_list() == pytest.approx([0.01, 0.0])
+    unpaid = total.with_columns(pl.when(pl.col("date") < date(2020, 1, 1)).then("price").otherwise(100.0))
+    assert expected_dividend_yield(query, spot, unpaid)["dividend"].to_list() == pytest.approx([0.01, 0.0])
