@@ -7,6 +7,7 @@ import pytest
 
 from futures_research.backtest import Backtester, continuous_close, performance
 from futures_research.baselines import crash_scenario, hold, trend
+from futures_research.confirmation import screen
 from futures_research.dataset import ContractError, check_contract, load, repair_ranges, split_bounds
 from futures_research.outcomes import block_bootstrap, simulate_year
 from futures_research.paths import CONTRACTS
@@ -198,3 +199,15 @@ def test_flow_signals_wait_for_a_full_month_of_data() -> None:
     assert foreign_spot_buying(series, flows)["target"].to_list() == [0.0] * 19 + [1.0] * (n - 19)
     balances = pl.DataFrame({"date": days, "item": ["MarginPurchase"] * n, "balance": list(range(n, 0, -1))})
     assert margin_deleveraging(series, balances)["target"].to_list() == [0.0] * 20 + [1.0] * (n - 20)
+
+
+def test_screen_detects_a_real_signal_and_rejects_noise() -> None:
+    rng = np.random.default_rng(3)
+    n = 1500
+    days = [date.fromordinal(733_000 + i) for i in range(n)]
+    target = rng.integers(0, 2, n).astype(float)
+    later = 0.004 * (target - 0.5) + rng.normal(0, 0.01, n)
+    series = pl.DataFrame({"date": days, "return": np.concatenate([[0.0, 0.0], later[:-2]])})
+    assert screen(series, pl.DataFrame({"date": days, "target": target}))["p_value"] < 0.01
+    noise = pl.DataFrame({"date": days, "target": rng.integers(0, 2, n).astype(float)})
+    assert screen(series, noise)["p_value"] > 0.05
