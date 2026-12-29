@@ -20,7 +20,6 @@ NO_STOPS: dict[str, Any] = {
     "max_trade_loss": 1.0,
     "allow_adding_to_losers": True,
 }
-WITH_HALT = {**NO_STOPS, "max_drawdown": 0.5}
 
 
 def hold(frame: pl.DataFrame, leverage: float) -> pl.DataFrame:
@@ -32,7 +31,9 @@ def trend(frame: pl.DataFrame, leverage: float) -> pl.DataFrame:
     return frame.select("date", (momentum.sign().fill_null(0.0) * leverage).alias("target"))
 
 
-def yearly_outcomes(tester: Backtester, targets: pl.DataFrame, start: date, end: date) -> dict[str, float]:
+def yearly_outcomes(
+    tester: Backtester, targets: pl.DataFrame, start: date, end: date, limits: dict[str, Any] = NO_STOPS
+) -> dict[str, float]:
     days = targets.filter(pl.col("date").is_between(start, end))["date"]
     starts = (
         days.to_frame()
@@ -48,7 +49,7 @@ def yearly_outcomes(tester: Backtester, targets: pl.DataFrame, start: date, end:
         )
         if last > end:
             break
-        result = tester.run(targets, first, last, **WITH_HALT)
+        result = tester.run(targets, first, last, **{**limits, "max_drawdown": 0.5})
         finals.append(result.daily["equity"][-1] / CAPITAL)
         stopped.append("drawdown_halt" in result.events["kind"].to_list())
         touched.append(bool((result.daily["equity"] >= 3 * CAPITAL).any()))
@@ -60,10 +61,12 @@ def daily_returns(equity: pl.Series) -> np.ndarray:
     return np.asarray(path[1:] / path[:-1] - 1)
 
 
-def evaluate(tester: Backtester, targets: pl.DataFrame, start: date, end: date) -> dict[str, Any]:
-    result = tester.run(targets, start, end, **NO_STOPS)
-    doubled = tester.run(targets, start, end, **NO_STOPS, cost_multiplier=2.0)
-    historical = tester.run(targets, start, end, **NO_STOPS, current_products=False)
+def evaluate(
+    tester: Backtester, targets: pl.DataFrame, start: date, end: date, limits: dict[str, Any] = NO_STOPS
+) -> dict[str, Any]:
+    result = tester.run(targets, start, end, **limits)
+    doubled = tester.run(targets, start, end, **limits, cost_multiplier=2.0)
+    historical = tester.run(targets, start, end, **limits, current_products=False)
     kinds = result.events["kind"].value_counts().sort("kind").rows()
     return {
         **performance(result.daily["equity"].to_numpy()),
@@ -71,25 +74,23 @@ def evaluate(tester: Backtester, targets: pl.DataFrame, start: date, end: date) 
         "sharpe_double_cost": performance(doubled.daily["equity"].to_numpy())["sharpe"],
         "sharpe_products_of_the_time": performance(historical.daily["equity"].to_numpy())["sharpe"],
         "events": dict(kinds),
-        "rolling_years": yearly_outcomes(tester, targets, start, end),
+        "rolling_years": yearly_outcomes(tester, targets, start, end, limits),
         "bootstrap": simulate_year(block_bootstrap(daily_returns(result.daily["equity"]))),
     }
 
 
 def shifted_signal_control(
-    tester: Backtester, targets: pl.DataFrame, start: date, end: date
+    tester: Backtester, targets: pl.DataFrame, start: date, end: date, limits: dict[str, Any] = NO_STOPS
 ) -> dict[str, float]:
     window = targets.filter(pl.col("date").is_between(start, end))
     signal = window["target"].to_numpy()
     rng = np.random.default_rng(SEED)
     offsets = rng.integers(60, len(signal) - 60, SHIFT_RUNS)
-    actual = performance(tester.run(window, start, end, **NO_STOPS).daily["equity"].to_numpy())["sharpe"]
+    actual = performance(tester.run(window, start, end, **limits).daily["equity"].to_numpy())["sharpe"]
     control = np.array(
         [
             performance(
-                tester.run(
-                    window.with_columns(pl.Series("target", np.roll(signal, k))), start, end, **NO_STOPS
-                )
+                tester.run(window.with_columns(pl.Series("target", np.roll(signal, k))), start, end, **limits)
                 .daily["equity"]
                 .to_numpy()
             )["sharpe"]

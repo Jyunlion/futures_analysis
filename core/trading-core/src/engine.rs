@@ -22,6 +22,7 @@ pub struct Config {
     pub max_daily_loss: f64,
     pub max_trade_loss: f64,
     pub broker_liquidation_ratio: f64,
+    pub reentry_cooldown_days: u32,
 }
 
 impl Default for Config {
@@ -42,6 +43,7 @@ impl Default for Config {
             max_daily_loss: 0.2,
             max_trade_loss: 0.25,
             broker_liquidation_ratio: 0.25,
+            reentry_cooldown_days: 20,
         }
     }
 }
@@ -137,6 +139,7 @@ struct Account<'a> {
     exit_pending: Option<EventKind>,
     margin_call: bool,
     blocked_direction: i64,
+    days_since_stop: u32,
     events: Vec<Event>,
 }
 
@@ -199,12 +202,17 @@ impl<'a> Account<'a> {
             exit_pending: None,
             margin_call: false,
             blocked_direction: 0,
+            days_since_stop: 0,
             events: Vec::new(),
         }
     }
 
     fn start_date(&mut self) {
         self.day_start = self.equity;
+        self.days_since_stop = self.days_since_stop.saturating_add(1);
+        if self.days_since_stop > self.config.reentry_cooldown_days {
+            self.blocked_direction = 0;
+        }
         self.cost_today = 0.0;
     }
 
@@ -306,6 +314,7 @@ impl<'a> Account<'a> {
         self.execute(date, 0, self.contract, price, kind);
         self.exit_pending = None;
         self.blocked_direction = direction;
+        self.days_since_stop = 0;
         self.halted |= kind == EventKind::DrawdownHalt || self.equity <= self.peak * (1.0 - self.config.max_drawdown);
     }
 

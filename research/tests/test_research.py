@@ -10,6 +10,7 @@ from futures_research.baselines import crash_scenario, hold, trend
 from futures_research.dataset import ContractError, check_contract, load, repair_ranges, split_bounds
 from futures_research.outcomes import block_bootstrap, simulate_year
 from futures_research.paths import CONTRACTS
+from futures_research.volatility_target import volatility_target
 
 COLUMNS = ["date", "contract_month", "session", "open", "high", "low", "close", "settlement", "volume"]
 
@@ -123,3 +124,13 @@ def test_bootstrap_is_reproducible_and_keeps_blocks() -> None:
 
 def test_performance_of_flat_equity() -> None:
     assert performance(np.full(10, 1_000_000.0))["sharpe"] == 0.0
+
+
+def test_volatility_target_halves_exposure_when_volatility_doubles() -> None:
+    days = pl.date_range(date(2020, 1, 1), date(2020, 3, 20), eager=True)
+    swing = [0.02 * (-1) ** i if i < 40 else 0.04 * (-1) ** i for i in range(len(days))]
+    target = volatility_target(pl.DataFrame({"date": days, "return": swing}))["target"]
+    assert target[18] == 0.0
+    assert target[39] / target[-1] == pytest.approx(2.0)
+    calm = volatility_target(pl.DataFrame({"date": days, "return": [x / 100 for x in swing]}))["target"]
+    assert calm[-1] == 2.0
