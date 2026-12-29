@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 )
 
@@ -26,6 +27,7 @@ type Store struct {
 	Root      string
 	BackupDir string
 	Manifest  map[string]Entry
+	mu        sync.Mutex
 }
 
 func Open(root, backupDir string) (*Store, error) {
@@ -43,7 +45,9 @@ func Open(root, backupDir string) (*Store, error) {
 func (s *Store) manifestPath() string { return filepath.Join(s.Root, "manifest.json") }
 
 func (s *Store) IsComplete(key, through string) bool {
+	s.mu.Lock()
 	entry, ok := s.Manifest[key]
+	s.mu.Unlock()
 	if !ok || entry.Through < through {
 		return false
 	}
@@ -63,6 +67,8 @@ func (s *Store) Save(key, through string, body []byte, rows int) error {
 	if err := WriteAtomic(filepath.Join(s.Root, key), packed.Bytes()); err != nil {
 		return err
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.Manifest[key] = Entry{SHA256: digest(packed.Bytes()), Rows: rows, Through: through, FetchedAt: time.Now().UTC().Truncate(time.Second)}
 	manifest, err := json.MarshalIndent(s.Manifest, "", "  ")
 	if err != nil {

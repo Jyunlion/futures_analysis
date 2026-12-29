@@ -14,7 +14,7 @@ var sample = Contract{Name: "sample", Columns: []Column{
 }}
 
 func TestRoundTrip(t *testing.T) {
-	rows, err := Decode(sample, []byte(`{"data":[{"date":"2024-01-02","max":17878.5,"volume":7,"extra":1}]}`))
+	rows, err := Convert(sample, []map[string]any{{"date": "2024-01-02", "max": 17878.5, "volume": 7.0, "extra": 1.0}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,13 +36,13 @@ func TestRoundTrip(t *testing.T) {
 	}
 }
 
-func TestDecodeRejectsSchemaDrift(t *testing.T) {
-	for name, body := range map[string]string{
-		"missing column": `{"data":[{"date":"2024-01-02","volume":7}]}`,
-		"bad date":       `{"data":[{"date":"2024/01/02","max":1,"volume":7}]}`,
-		"fractional int": `{"data":[{"date":"2024-01-02","max":1,"volume":7.5}]}`,
+func TestConvertRejectsSchemaDrift(t *testing.T) {
+	for name, row := range map[string]map[string]any{
+		"missing column": {"date": "2024-01-02", "volume": 7.0},
+		"bad date":       {"date": "2024/01/02", "max": 1.0, "volume": 7.0},
+		"fractional int": {"date": "2024-01-02", "max": 1.0, "volume": 7.5},
 	} {
-		if _, err := Decode(sample, []byte(body)); err == nil {
+		if _, err := Convert(sample, []map[string]any{row}); err == nil {
 			t.Errorf("%s: expected an error", name)
 		}
 	}
