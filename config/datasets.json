@@ -34,6 +34,7 @@
     {"name": "txo_final_settlement", "provider": "taifex", "remote": "option_final_settlement", "contract": "final_settlement", "start_year": 2002, "chunk_years": 4},
     {"name": "put_call_ratio", "provider": "taifex", "remote": "put_call_ratio", "contract": "put_call_ratio", "start_year": 2002, "chunk_months": 1},
     {"name": "futures_market", "provider": "taifex", "remote": "futures_daily_market", "contract": "futures_market", "start_year": 2010, "chunk_months": 1, "partitioned": true},
-    {"name": "txo_daily", "provider": "finmind", "remote": "TaiwanOptionDaily", "data_id": "TXO", "contract": "option_daily", "start_year": 2002, "chunk_months": 1, "partitioned": true}
+    {"name": "txo_daily", "provider": "finmind", "remote": "TaiwanOptionDaily", "data_id": "TXO", "contract": "option_daily", "start_year": 2002, "chunk_months": 1, "partitioned": true},
+    {"name": "stock_price", "provider": "finmind", "remote": "TaiwanStockPrice", "each_id": {"file": "stock_sample.json", "column": "stock_id", "pattern": "^[0-9]{4}$"}, "contract": "stock_daily", "start_year": 2002, "chunk_years": 40, "partitioned": true}
   ]
 }
