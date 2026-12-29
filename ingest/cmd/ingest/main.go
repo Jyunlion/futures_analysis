@@ -41,6 +41,7 @@ type source struct {
 
 type idList struct {
 	Remote  string `json:"remote"`
+	File    string `json:"file"`
 	Column  string `json:"column"`
 	Pattern string `json:"pattern"`
 }
@@ -108,11 +109,7 @@ func run(ctx context.Context, configPath, contracts, data, backup, through strin
 				return err
 			}
 			if src.EachID != nil {
-				body, err := client.Fetch(ctx, finmind.Query{Dataset: src.EachID.Remote})
-				if err != nil {
-					return err
-				}
-				rows, err := finmind.Parse(body)
+				rows, err := idRows(ctx, client, src.EachID, filepath.Dir(configPath))
 				if err != nil {
 					return err
 				}
@@ -141,6 +138,22 @@ func run(ctx context.Context, configPath, contracts, data, backup, through strin
 		return fmt.Errorf("unknown provider %q", src.Provider)
 	}
 	return eachProvider(cfg.Datasets, download)
+}
+
+func idRows(ctx context.Context, client *finmind.Client, list *idList, configDir string) ([]map[string]any, error) {
+	if list.File == "" {
+		body, err := client.Fetch(ctx, finmind.Query{Dataset: list.Remote})
+		if err != nil {
+			return nil, err
+		}
+		return finmind.Parse(body)
+	}
+	body, err := os.ReadFile(filepath.Join(configDir, list.File))
+	if err != nil {
+		return nil, err
+	}
+	var rows []map[string]any
+	return rows, json.Unmarshal(body, &rows)
 }
 
 func eachProvider(datasets []source, download func(source) error) error {
