@@ -15,7 +15,9 @@ import (
 
 	"github.com/jyunlion/futures_analysis/ingest/internal/dataset"
 	"github.com/jyunlion/futures_analysis/ingest/internal/finmind"
+	"github.com/jyunlion/futures_analysis/ingest/internal/polite"
 	"github.com/jyunlion/futures_analysis/ingest/internal/store"
+	"github.com/jyunlion/futures_analysis/ingest/internal/taifex"
 )
 
 type source struct {
@@ -25,10 +27,12 @@ type source struct {
 	Contract   string `json:"contract"`
 	StartYear  int    `json:"start_year"`
 	ChunkYears int    `json:"chunk_years"`
+	Provider   string `json:"provider"`
 }
 
 type config struct {
 	BaseURL            string   `json:"base_url"`
+	TaifexURL          string   `json:"taifex_url"`
 	MinIntervalMS      int      `json:"min_interval_ms"`
 	BlockedWaitSeconds int      `json:"blocked_wait_seconds"`
 	MaxBlockedWaits    int      `json:"max_blocked_waits"`
@@ -70,14 +74,27 @@ func run(ctx context.Context, configPath, contracts, data, backup, through strin
 	if err != nil {
 		return err
 	}
-	client := &finmind.Client{
-		BaseURL: cfg.BaseURL, Token: os.Getenv("FINMIND_TOKEN"), HTTP: &http.Client{Timeout: 2 * time.Minute},
-		MinInterval:     time.Duration(cfg.MinIntervalMS) * time.Millisecond,
-		BlockedWait:     time.Duration(cfg.BlockedWaitSeconds) * time.Second,
-		MaxBlockedWaits: cfg.MaxBlockedWaits, Sleep: finmind.SleepContext,
+	newHTTP := func() *polite.Client {
+		return &polite.Client{
+			HTTP:            &http.Client{Timeout: 2 * time.Minute},
+			MinInterval:     time.Duration(cfg.MinIntervalMS) * time.Millisecond,
+			BlockedWait:     time.Duration(cfg.BlockedWaitSeconds) * time.Second,
+			MaxBlockedWaits: cfg.MaxBlockedWaits, Sleep: polite.SleepContext,
+		}
 	}
+	client := &finmind.Client{BaseURL: cfg.BaseURL, Token: os.Getenv("FINMIND_TOKEN"), HTTP: newHTTP()}
+	exchange := &taifex.Client{BaseURL: cfg.TaifexURL, HTTP: newHTTP()}
 	for _, src := range cfg.Datasets {
-		if err := ingest(ctx, client, archive, src, contracts, data, end); err != nil {
+		var err error
+		switch src.Provider {
+		case "":
+			err = ingest(ctx, client, archive, src, contracts, data, end)
+		case "taifex_put_call_ratio":
+			err = ingestPutCallRatio(ctx, exchange, archive, src, contracts, data, end)
+		default:
+			err = fmt.Errorf("unknown provider %q", src.Provider)
+		}
+		if err != nil {
 			return fmt.Errorf("%s: %w", src.Name, err)
 		}
 	}
@@ -117,11 +134,59 @@ func ingest(ctx context.Context, client *finmind.Client, archive *store.Store, s
 		}
 		rows = append(rows, chunk...)
 	}
+	return writeBronze(contract, rows, data, src.Name)
+}
+
+func ingestPutCallRatio(ctx context.Context, client *taifex.Client, archive *store.Store, src source, contracts, data string, end time.Time) error {
+	contract, err := dataset.LoadContract(contracts, src.Contract)
+	if err != nil {
+		return err
+	}
+	var rows []map[string]any
+	for month := time.Date(src.StartYear, 1, 1, 0, 0, 0, 0, time.UTC); !month.After(end); month = month.AddDate(0, 1, 0) {
+		last := month.AddDate(0, 1, -1)
+		if last.After(end) {
+			last = end
+		}
+		key := fmt.Sprintf("%s/%s.csv.gz", src.Name, month.Format("2006-01"))
+		through := last.Format(time.DateOnly)
+		if !archive.IsComplete(key, through) {
+			body, err := client.PutCallRatio(ctx, month, last)
+			if err != nil {
+				return err
+			}
+			parsed, err := taifex.ParsePutCallRatio(body)
+			if err != nil {
+				return err
+			}
+			if err := archive.Save(key, through, body, len(parsed)); err != nil {
+				return err
+			}
+			slog.Info("fetched", "dataset", src.Name, "month", month.Format("2006-01"), "rows", len(parsed))
+		}
+		body, err := archive.Load(key)
+		if err != nil {
+			return err
+		}
+		parsed, err := taifex.ParsePutCallRatio(body)
+		if err != nil {
+			return err
+		}
+		chunk, err := dataset.Convert(contract, parsed)
+		if err != nil {
+			return err
+		}
+		rows = append(rows, chunk...)
+	}
+	return writeBronze(contract, rows, data, src.Name)
+}
+
+func writeBronze(contract dataset.Contract, rows []map[string]any, data, name string) error {
 	encoded, err := dataset.Encode(contract, rows)
 	if err != nil {
 		return err
 	}
-	return store.WriteAtomic(filepath.Join(data, "bronze", src.Name+".parquet"), encoded)
+	return store.WriteAtomic(filepath.Join(data, "bronze", name+".parquet"), encoded)
 }
 
 func chunkLabel(first, last int) string {

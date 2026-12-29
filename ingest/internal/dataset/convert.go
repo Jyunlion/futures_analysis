@@ -40,8 +40,12 @@ func Decode(contract Contract, body []byte) ([]map[string]any, error) {
 	if err := json.Unmarshal(body, &envelope); err != nil {
 		return nil, err
 	}
-	rows := make([]map[string]any, 0, len(envelope.Data))
-	for index, source := range envelope.Data {
+	return Convert(contract, envelope.Data)
+}
+
+func Convert(contract Contract, sources []map[string]any) ([]map[string]any, error) {
+	rows := make([]map[string]any, 0, len(sources))
+	for index, source := range sources {
 		row := make(map[string]any, len(contract.Columns))
 		for _, column := range contract.Columns {
 			value, err := convert(column, source[column.Source])
