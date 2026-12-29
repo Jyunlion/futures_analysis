@@ -13,6 +13,9 @@ FIRST_DAYS_OF_MONTH = 3
 YEAR = 252
 PANIC_QUANTILE = 0.8
 REVENUE_DEADLINE = 10
+SHARES_PER_RECEIPT = 5
+WINTER_STARTS = 11
+WINTER_ENDS = 4
 FOREIGN_INVESTORS = "外資"
 
 Signal = Callable[[pl.DataFrame], pl.DataFrame]
@@ -103,12 +106,19 @@ def panic_rebound(series: pl.DataFrame) -> pl.DataFrame:
     )
 
 
+def exchange_rate(quotes: pl.DataFrame) -> pl.DataFrame:
+    return (
+        quotes.filter(pl.col("spot_buy") > 0, pl.col("spot_sell") > 0)
+        .select("date", ((pl.col("spot_buy") + pl.col("spot_sell")) / 2).alias("rate"))
+        .sort("date")
+    )
+
+
 def strong_currency(series: pl.DataFrame, quotes: pl.DataFrame | None = None) -> pl.DataFrame:
     source = load("usd_twd", "exchange_rate") if quotes is None else quotes
-    rate = source.filter(pl.col("spot_buy") > 0, pl.col("spot_sell") > 0).select(
-        "date", ((pl.col("spot_buy") + pl.col("spot_sell")) / 2).alias("rate")
+    joined = (
+        series.select("date").sort("date").join_asof(exchange_rate(source), on="date", strategy="backward")
     )
-    joined = series.select("date").sort("date").join_asof(rate.sort("date"), on="date", strategy="backward")
     return long_when(joined, pl.col("rate") < pl.col("rate").shift(MONTH))
 
 
@@ -122,6 +132,33 @@ def revenue_acceleration(series: pl.DataFrame, revenue: pl.DataFrame | None = No
     accelerating = growth.select("date", (pl.col("growth") > pl.col("growth").shift(3)).alias("accelerating"))
     joined = series.select("date").sort("date").join_asof(accelerating, on="date", strategy="backward")
     return long_when(joined, pl.col("accelerating"))
+
+
+def depositary_premium(
+    series: pl.DataFrame,
+    receipts: pl.DataFrame | None = None,
+    local: pl.DataFrame | None = None,
+    quotes: pl.DataFrame | None = None,
+) -> pl.DataFrame:
+    receipt = load("us_tsm", "us_daily") if receipts is None else receipts
+    shares = load("tsmc_daily", "stock_daily") if local is None else local
+    rate = exchange_rate(load("usd_twd", "exchange_rate") if quotes is None else quotes)
+    joined = series.select("date").sort("date")
+    for source, name in ((receipt, "receipt"), (shares, "share"), (rate, "rate")):
+        prices = source.sort("date").select("date", pl.col("rate" if name == "rate" else "close").alias(name))
+        joined = joined.join_asof(prices, on="date", strategy="backward")
+    premium = pl.col("receipt") * pl.col("rate") / SHARES_PER_RECEIPT / pl.col("share") - 1
+    measured = joined.with_columns(premium.alias("premium"))
+    return long_when(
+        measured,
+        pl.col("premium").rolling_mean(5) > pl.col("premium").rolling_median(REFERENCE_WINDOW),
+    )
+
+
+def winter_half(series: pl.DataFrame) -> pl.DataFrame:
+    days = series.select("date").sort("date")
+    next_month = pl.col("date").shift(-1).dt.month()
+    return long_when(days, (next_month >= WINTER_STARTS) | (next_month <= WINTER_ENDS))
 
 
 def average_of(*targets: pl.DataFrame) -> pl.DataFrame:
@@ -173,9 +210,11 @@ COMBINED_SIGNALS: tuple[Signal, ...] = (
 
 SIGNALS: dict[str, Signal] = {
     "all_signals": all_signals,
+    "winter_half": winter_half,
     "volatility_target": volatility_target,
     "foreign_position": foreign_position,
     "basis_discount": basis_discount,
+    "depositary_premium": depositary_premium,
     "foreign_and_basis": foreign_and_basis,
     "foreign_spot_buying": foreign_spot_buying,
     "margin_deleveraging": margin_deleveraging,
