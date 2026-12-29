@@ -1,0 +1,53 @@
+{
+  "name": "us_daily",
+  "timezone": "America/New_York",
+  "date_format": "YYYY-MM-DD",
+  "note": "date is the America/New_York business date. adj_close is restated after dividends and must not be used as a level known at the time.",
+  "available": "06:00 Asia/Taipei on the calendar day after date",
+  "key": [
+    "date",
+    "stock_id"
+  ],
+  "columns": [
+    {
+      "source": "date",
+      "name": "date",
+      "type": "string"
+    },
+    {
+      "source": "stock_id",
+      "name": "stock_id",
+      "type": "string"
+    },
+    {
+      "source": "Open",
+      "name": "open",
+      "type": "float64"
+    },
+    {
+      "source": "High",
+      "name": "high",
+      "type": "float64"
+    },
+    {
+      "source": "Low",
+      "name": "low",
+      "type": "float64"
+    },
+    {
+      "source": "Close",
+      "name": "close",
+      "type": "float64"
+    },
+    {
+      "source": "Adj_Close",
+      "name": "adj_close",
+      "type": "float64"
+    },
+    {
+      "source": "Volume",
+      "name": "volume",
+      "type": "int64"
+    }
+  ]
+}

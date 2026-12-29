@@ -1,0 +1,11 @@
+/data/
+/artifacts/
+target/
+.venv/
+__pycache__/
+*.pyc
+*.so
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.env

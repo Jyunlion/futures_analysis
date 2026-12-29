@@ -1,0 +1,70 @@
+{
+  "name": "futures_daily",
+  "timezone": "Asia/Taipei",
+  "date_format": "YYYY-MM-DD",
+  "note": "date is the TAIFEX business date; session after_market is the night session that starts 15:00 on the previous business day and ends 05:00, position is 08:45-13:45. Prices in index points, zero means no trade.",
+  "available": "16:30 Asia/Taipei on date",
+  "key": [
+    "date",
+    "futures_id",
+    "contract_month",
+    "session"
+  ],
+  "columns": [
+    {
+      "source": "date",
+      "name": "date",
+      "type": "string"
+    },
+    {
+      "source": "futures_id",
+      "name": "futures_id",
+      "type": "string"
+    },
+    {
+      "source": "contract_date",
+      "name": "contract_month",
+      "type": "string"
+    },
+    {
+      "source": "trading_session",
+      "name": "session",
+      "type": "string"
+    },
+    {
+      "source": "open",
+      "name": "open",
+      "type": "float64"
+    },
+    {
+      "source": "max",
+      "name": "high",
+      "type": "float64"
+    },
+    {
+      "source": "min",
+      "name": "low",
+      "type": "float64"
+    },
+    {
+      "source": "close",
+      "name": "close",
+      "type": "float64"
+    },
+    {
+      "source": "volume",
+      "name": "volume",
+      "type": "int64"
+    },
+    {
+      "source": "settlement_price",
+      "name": "settlement",
+      "type": "float64"
+    },
+    {
+      "source": "open_interest",
+      "name": "open_interest",
+      "type": "int64"
+    }
+  ]
+}

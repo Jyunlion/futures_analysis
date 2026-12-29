@@ -1,0 +1,53 @@
+{
+  "name": "stock_daily",
+  "timezone": "Asia/Taipei",
+  "date_format": "YYYY-MM-DD",
+  "note": "Unadjusted prices in TWD or index points.",
+  "available": "17:30 Asia/Taipei on date",
+  "key": [
+    "date",
+    "stock_id"
+  ],
+  "columns": [
+    {
+      "source": "date",
+      "name": "date",
+      "type": "string"
+    },
+    {
+      "source": "stock_id",
+      "name": "stock_id",
+      "type": "string"
+    },
+    {
+      "source": "open",
+      "name": "open",
+      "type": "float64"
+    },
+    {
+      "source": "max",
+      "name": "high",
+      "type": "float64"
+    },
+    {
+      "source": "min",
+      "name": "low",
+      "type": "float64"
+    },
+    {
+      "source": "close",
+      "name": "close",
+      "type": "float64"
+    },
+    {
+      "source": "Trading_Volume",
+      "name": "volume",
+      "type": "int64"
+    },
+    {
+      "source": "Trading_money",
+      "name": "turnover",
+      "type": "int64"
+    }
+  ]
+}
