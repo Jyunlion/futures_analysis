@@ -82,11 +82,15 @@ def holding_returns(prices: pl.DataFrame, calendar: pl.DataFrame, factors: pl.Da
         prices.filter(pl.col("open") > 0, pl.col("close") > 0)
         .join(factors, on=["stock_id", "date"], how="left")
         .sort("stock_id", "date")
-        .with_columns(pl.col("factor").fill_null(1.0))
+        .with_columns(pl.col("factor").alias("recorded"), pl.col("factor").fill_null(1.0))
+        .with_columns(pl.col("close").shift(1).over("stock_id").alias("previous"))
         .with_columns(
-            (pl.col("close") / pl.col("close").shift(1).over("stock_id") * pl.col("factor") - 1)
-            .abs()
-            .alias("move")
+            (pl.col("close") / pl.col("previous") * pl.col("factor") - 1).abs().alias("move"),
+            (
+                (pl.col("change") == 0)
+                & (pl.col("close") != pl.col("previous"))
+                & pl.col("recorded").is_null()
+            ).alias("unknown_reference"),
         )
     )
     held = traded.join_where(
@@ -107,9 +111,10 @@ def holding_returns(prices: pl.DataFrame, calendar: pl.DataFrame, factors: pl.Da
             (leave / pl.col("open").first() * pl.col("factor").filter(after_entry).product() - 1).alias(
                 "return"
             ),
-            (pl.col("move").filter(after_entry).max() > MAX_DAILY_MOVE)
-            .fill_null(False)
-            .alias("corporate_action"),
+            (
+                (pl.col("move").filter(after_entry).max() > MAX_DAILY_MOVE).fill_null(False)
+                | pl.col("unknown_reference").filter(after_entry).any()
+            ).alias("corporate_action"),
         )
         .filter("fillable")
         .drop("fillable")

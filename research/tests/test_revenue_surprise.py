@@ -21,9 +21,10 @@ NO_DIVIDEND = pl.DataFrame(schema={"stock_id": pl.String, "date": pl.Date, "fact
 
 
 def price_bars(prices: dict[date, float]) -> pl.DataFrame:
-    return pl.DataFrame(
+    bars = pl.DataFrame(
         [{"date": day, "stock_id": "2330", "open": price, "close": price} for day, price in prices.items()]
     )
+    return bars.with_columns(pl.col("close").diff().fill_null(0.0).alias("change"))
 
 
 def test_decision_waits_for_the_deadline_and_trades_the_next_session() -> None:
@@ -77,6 +78,16 @@ def test_unexplained_jump_is_flagged_and_missing_entry_is_not_filled() -> None:
     assert holding_returns(halved, CALENDAR, NO_DIVIDEND)["corporate_action"].to_list()[0] is True
     late = halved.filter(pl.col("date") > date(2020, 6, 11))
     assert date(2020, 6, 1) not in holding_returns(late, CALENDAR, NO_DIVIDEND)["month"].to_list()
+
+
+def test_month_with_an_unrecorded_ex_dividend_date_is_flagged() -> None:
+    held = WEEKDAYS.filter(WEEKDAYS.is_between(date(2020, 6, 11), date(2020, 7, 13)))
+    bars = price_bars({day: 100.0 if day < date(2020, 7, 1) else 95.0 for day in held})
+    unrecorded = bars.with_columns(pl.lit(0.0).alias("change"))
+    recorded = pl.DataFrame({"stock_id": ["2330"], "date": [date(2020, 7, 1)], "factor": [100 / 95]})
+    assert holding_returns(bars, CALENDAR, NO_DIVIDEND)["corporate_action"].to_list()[0] is False
+    assert holding_returns(unrecorded, CALENDAR, NO_DIVIDEND)["corporate_action"].to_list()[0] is True
+    assert holding_returns(unrecorded, CALENDAR, recorded)["corporate_action"].to_list()[0] is False
 
 
 def test_delisted_stock_is_closed_at_its_last_price() -> None:
