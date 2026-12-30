@@ -23,6 +23,7 @@ TURNOVER_WINDOW = 20
 MIN_TURNOVER = 50_000_000
 FIRST_MONTH = date(2005, 2, 1)
 MIN_VALIDATION_SHARPE = 0.5
+RESERVED = "_reserved"
 CONSOLIDATED_FROM = date(2013, 2, 1)
 COMPARABLE_FROM = date(2014, 2, 1)
 
@@ -186,25 +187,58 @@ def passes_validation(report: dict[str, Any], attempts: int) -> dict[str, bool]:
     }
 
 
-def run(attempts: int) -> dict[str, Any]:
-    table = panel(
-        load_partitions("stock_price", "stock_daily", pl.lit(True)),
-        load_partitions("stock_revenue", "month_revenue", pl.lit(True)),
-        load_partitions("stock_dividend", "dividend_result", pl.lit(True)),
+def replication_verdict(whole: dict[str, Any], halves: list[dict[str, Any]]) -> dict[str, bool]:
+    return {
+        "enough_sharpe": whole["strategy"]["sharpe"] >= MIN_VALIDATION_SHARPE,
+        "survives_double_cost": whole["monthly_mean_double_cost"] > 0,
+        "beats_shuffled_signals": whole["p_value"] < 0.05,
+        "both_periods_profitable": all(half["monthly_mean"] > 0 for half in halves),
+    }
+
+
+def load_panel(suffix: str) -> pl.DataFrame:
+    return panel(
+        load_partitions(f"stock_price{suffix}", "stock_daily", pl.lit(True)),
+        load_partitions(f"stock_revenue{suffix}", "month_revenue", pl.lit(True)),
+        load_partitions(f"stock_dividend{suffix}", "dividend_result", pl.lit(True)),
         load("taiex_daily", "stock_daily")["date"],
     )
-    train = evaluate_period(table.filter(pl.col("month").is_between(FIRST_MONTH, split_bounds("train")[1])))
+
+
+def in_training(table: pl.DataFrame) -> pl.DataFrame:
+    return table.filter(pl.col("month").is_between(FIRST_MONTH, split_bounds("train")[1]))
+
+
+def in_validation(table: pl.DataFrame) -> pl.DataFrame:
+    return table.filter(pl.col("month").is_between(*split_bounds("validation")))
+
+
+def run(attempts: int) -> dict[str, Any]:
+    table = load_panel("")
+    train = evaluate_period(in_training(table))
     report: dict[str, Any] = {"attempts": attempts, "train": train, "train_passes": passes_training(train)}
     if not report["train_passes"]:
         return report
-    validation = evaluate_period(table.filter(pl.col("month").is_between(*split_bounds("validation"))))
+    validation = evaluate_period(in_validation(table))
     return {**report, "validation": validation, "verdict": passes_validation(validation, attempts)}
 
 
-def write_liquid_list() -> int:
-    prices = load_partitions("stock_price", "stock_daily", pl.col("date") >= str(FIRST_MONTH))
+def replicate() -> dict[str, Any]:
+    table = load_panel(RESERVED)
+    train, validation = evaluate_period(in_training(table)), evaluate_period(in_validation(table))
+    whole = evaluate_period(pl.concat([in_training(table), in_validation(table)]))
+    return {
+        "whole": whole,
+        "train": train,
+        "validation": validation,
+        "verdict": replication_verdict(whole, [train, validation]),
+    }
+
+
+def write_liquid_list(suffix: str) -> int:
+    prices = load_partitions(f"stock_price{suffix}", "stock_daily", pl.col("date") >= str(FIRST_MONTH))
     codes = liquid(prices)["stock_id"].unique().sort().to_list()
-    (CONFIG / "stock_sample_liquid.json").write_text(
+    (CONFIG / f"stock_sample{suffix}_liquid.json").write_text(
         "[\n" + ",\n".join("  " + json.dumps({"stock_id": code}) for code in codes) + "\n]\n"
     )
     return len(codes)
@@ -212,15 +246,16 @@ def write_liquid_list() -> int:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--attempts", type=int)
-    parser.add_argument("--list-liquid", action="store_true")
+    action = parser.add_mutually_exclusive_group(required=True)
+    action.add_argument("--attempts", type=int)
+    action.add_argument("--replicate", action="store_true")
+    action.add_argument("--list-liquid", action="store_true")
+    parser.add_argument("--reserved", action="store_true")
     arguments = parser.parse_args()
     if arguments.list_liquid:
-        print(write_liquid_list())
+        print(write_liquid_list(RESERVED if arguments.reserved else ""))
         return
-    if arguments.attempts is None:
-        parser.error("--attempts is required")
-    print(json.dumps(run(arguments.attempts), indent=2))
+    print(json.dumps(replicate() if arguments.replicate else run(arguments.attempts), indent=2))
 
 
 if __name__ == "__main__":

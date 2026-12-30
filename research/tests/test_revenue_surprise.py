@@ -10,6 +10,7 @@ from futures_research.revenue_surprise import (
     evaluate_period,
     holding_returns,
     liquid,
+    replication_verdict,
     spread_return,
     surprises,
 )
@@ -135,3 +136,11 @@ def test_control_separates_real_ranking_from_noise() -> None:
     noise = table.with_columns(pl.Series("return", rng.normal(scale=0.05, size=table.height)))
     assert evaluate_period(table)["p_value"] < 0.001
     assert evaluate_period(noise)["p_value"] > 0.01
+
+
+def test_replication_needs_both_periods_to_make_money() -> None:
+    whole = {"strategy": {"sharpe": 0.6}, "monthly_mean_double_cost": 0.001, "p_value": 0.04}
+    assert all(replication_verdict(whole, [{"monthly_mean": 0.001}, {"monthly_mean": 0.002}]).values())
+    uneven = replication_verdict(whole, [{"monthly_mean": -0.001}, {"monthly_mean": 0.005}])
+    assert uneven["both_periods_profitable"] is False
+    assert uneven["beats_shuffled_signals"] is True
