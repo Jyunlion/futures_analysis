@@ -37,6 +37,9 @@
     {"name": "txo_daily", "provider": "finmind", "remote": "TaiwanOptionDaily", "data_id": "TXO", "contract": "option_daily", "start_year": 2002, "chunk_months": 1, "partitioned": true},
     {"name": "stock_price", "provider": "finmind", "remote": "TaiwanStockPrice", "each_id": {"file": "stock_sample.json", "column": "stock_id", "pattern": "^[0-9]{4}$"}, "contract": "stock_daily", "start_year": 2002, "chunk_years": 40, "partitioned": true},
     {"name": "stock_dividend", "provider": "finmind", "remote": "TaiwanStockDividendResult", "each_id": {"file": "stock_sample_liquid.json", "column": "stock_id", "pattern": "^[0-9]{4}$"}, "contract": "dividend_result", "start_year": 2003, "chunk_years": 40, "partitioned": true},
-    {"name": "stock_revenue", "provider": "finmind", "remote": "TaiwanStockMonthRevenue", "each_id": {"file": "stock_sample_liquid.json", "column": "stock_id", "pattern": "^[0-9]{4}$"}, "contract": "month_revenue", "start_year": 2002, "chunk_years": 40, "partitioned": true}
+    {"name": "stock_revenue", "provider": "finmind", "remote": "TaiwanStockMonthRevenue", "each_id": {"file": "stock_sample_liquid.json", "column": "stock_id", "pattern": "^[0-9]{4}$"}, "contract": "month_revenue", "start_year": 2002, "chunk_years": 40, "partitioned": true},
+    {"name": "stock_price_reserved", "provider": "finmind", "remote": "TaiwanStockPrice", "each_id": {"file": "stock_sample_reserved.json", "column": "stock_id", "pattern": "^[0-9]{4}$"}, "contract": "stock_daily", "start_year": 2002, "chunk_years": 40, "partitioned": true},
+    {"name": "stock_dividend_reserved", "provider": "finmind", "remote": "TaiwanStockDividendResult", "each_id": {"file": "stock_sample_reserved_liquid.json", "column": "stock_id", "pattern": "^[0-9]{4}$"}, "contract": "dividend_result", "start_year": 2003, "chunk_years": 40, "partitioned": true},
+    {"name": "stock_revenue_reserved", "provider": "finmind", "remote": "TaiwanStockMonthRevenue", "each_id": {"file": "stock_sample_reserved_liquid.json", "column": "stock_id", "pattern": "^[0-9]{4}$"}, "contract": "month_revenue", "start_year": 2002, "chunk_years": 40, "partitioned": true}
   ]
 }
