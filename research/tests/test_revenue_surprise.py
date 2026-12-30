@@ -61,6 +61,16 @@ def test_missing_revenue_month_is_not_treated_as_consecutive() -> None:
     assert gap not in surprises(frame.filter(pl.col("date") != gap))["month"].to_list()
 
 
+def test_growth_across_the_switch_to_consolidated_revenue_is_not_used() -> None:
+    months = pl.date_range(date(2008, 1, 1), date(2017, 1, 1), interval="1mo", eager=True)
+    frame = noisy(
+        pl.DataFrame({"stock_id": ["2330"] * len(months), "date": months, "revenue": [100] * len(months)})
+    )
+    usable = surprises(frame)["month"]
+    assert usable.filter(usable < date(2013, 6, 1)).max() == date(2013, 1, 1)
+    assert usable.filter(usable > date(2013, 1, 1)).min() == date(2016, 2, 1)
+
+
 def test_holding_return_restores_dividends_and_uses_opening_prices() -> None:
     held = WEEKDAYS.filter(WEEKDAYS.is_between(date(2020, 6, 10), date(2020, 7, 13)))
     bars = price_bars({day: 100.0 if day < date(2020, 7, 1) else 95.0 for day in held})

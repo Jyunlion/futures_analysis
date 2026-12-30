@@ -23,14 +23,18 @@ TURNOVER_WINDOW = 20
 MIN_TURNOVER = 50_000_000
 FIRST_MONTH = date(2005, 2, 1)
 MIN_VALIDATION_SHARPE = 0.5
+CONSOLIDATED_FROM = date(2013, 2, 1)
+COMPARABLE_FROM = date(2014, 2, 1)
 
 
 def surprises(revenue: pl.DataFrame) -> pl.DataFrame:
+    comparable = ~pl.col("date").is_between(CONSOLIDATED_FROM, COMPARABLE_FROM, closed="left")
+    growth = pl.col("revenue") - pl.col("revenue").shift(12).over("stock_id")
     monthly = (
         revenue.sort("stock_id", "date")
         .upsample("date", every="1mo", group_by="stock_id", maintain_order=True)
         .with_columns(pl.col("stock_id").forward_fill())
-        .with_columns((pl.col("revenue") - pl.col("revenue").shift(12).over("stock_id")).alias("growth"))
+        .with_columns(pl.when(comparable).then(growth).alias("growth"))
     )
     past = pl.col("growth").shift(1)
     return monthly.select(
