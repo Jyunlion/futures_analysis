@@ -81,18 +81,22 @@ def edge(legs: Legs, market: dict[str, Any]) -> dict[str, bool]:
 
 
 def validation_verdict(
-    legs: Legs, market: dict[str, Any], scaled: dict[str, float], combined: dict[str, float]
+    legs: Legs,
+    market: dict[str, Any],
+    scaled: dict[str, float],
+    combined: dict[str, float],
+    attempts: int,
 ) -> dict[str, bool]:
     return {
         **edge(legs, market),
         "smaller_drawdown": scaled["max_drawdown"] < market["hold"]["max_drawdown"],
         "within_drawdown": scaled["max_drawdown"] <= MAX_DRAWDOWN,
-        "beats_random_baskets": legs.selection_p_value < 0.05 / ATTEMPTS,
+        "beats_random_baskets": legs.selection_p_value < 0.05 / attempts,
         "reaches_return": combined["annual_return"] >= GOAL_ANNUAL_RETURN,
     }
 
 
-def assess(train: Legs, load_validation: Callable[[], Legs]) -> dict[str, Any]:
+def assess(train: Legs, load_validation: Callable[[], Legs], attempts: int = ATTEMPTS) -> dict[str, Any]:
     market = context(train)
     scale = scale_to_drawdown(train.stock)
     scaled = statistics(train.stock * scale)
@@ -117,7 +121,7 @@ def assess(train: Legs, load_validation: Callable[[], Legs]) -> dict[str, Any]:
         "validation_double_cost": statistics(validation.stock_double_cost),
         "validation_scaled": later_scaled,
         "combined": combined,
-        "validation_verdict": validation_verdict(validation, later, later_scaled, combined),
+        "validation_verdict": validation_verdict(validation, later, later_scaled, combined, attempts),
     }
 
 

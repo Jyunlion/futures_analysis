@@ -48,10 +48,15 @@ def weak_market(index: pl.DataFrame) -> pl.DataFrame:
 
 
 def basket_path(basket: pl.DataFrame, window: pl.DataFrame, entry: date, leave: date) -> pl.DataFrame:
+    values = stock_values(basket, window, entry, leave)
+    return values.select("date", pl.mean_horizontal(pl.exclude("date")).alias("value"))
+
+
+def stock_values(basket: pl.DataFrame, window: pl.DataFrame, entry: date, leave: date) -> pl.DataFrame:
     held = window.join(basket.filter(~pl.col("corporate_action")).select("stock_id"), on="stock_id")
     after_entry = pl.when(pl.col("date") > entry).then("factor").otherwise(1.0)
     price = pl.when(pl.col("date") == leave).then("open").otherwise("close")
-    values = (
+    return (
         held.sort("stock_id", "date")
         .with_columns(
             (price * after_entry.cum_prod().over("stock_id") / pl.col("open").first().over("stock_id")).alias(
@@ -62,7 +67,6 @@ def basket_path(basket: pl.DataFrame, window: pl.DataFrame, entry: date, leave: 
         .sort("date")
         .fill_null(strategy="forward")
     )
-    return values.select("date", pl.mean_horizontal(pl.exclude("date")).alias("value"))
 
 
 def account_returns(paths: list[pl.DataFrame], costs: np.ndarray, exposure: float = EXPOSURE) -> pl.DataFrame:
@@ -207,21 +211,38 @@ def adjusted_prices() -> pl.DataFrame:
     )
 
 
+def usable_months(table: pl.DataFrame) -> list[pl.DataFrame]:
+    return [rows for rows in table.partition_by("month", maintain_order=True) if rows.height >= MIN_NAMES]
+
+
+def holding_spans(calendar: pl.DataFrame) -> dict[date, tuple[date, date]]:
+    return {month: (entry, leave) for month, _, entry, leave in calendar.iter_rows()}
+
+
 def build_legs(table: pl.DataFrame, prices: pl.DataFrame, calendar: pl.DataFrame) -> Legs:
-    months = [rows for rows in table.partition_by("month", maintain_order=True) if rows.height >= MIN_NAMES]
+    months = usable_months(table)
     baskets = buffered_baskets(months)
     costs = stock_costs(baskets, [0.0] * len(baskets))
-    spans = {month: (entry, leave) for month, _, entry, leave in calendar.iter_rows()}
+    spans = holding_spans(calendar)
     paths = []
     for basket in baskets:
         entry, leave = spans[basket["month"][0]]
         window = prices.filter(pl.col("date").is_between(entry, leave))
         paths.append(basket_path(basket, window, entry, leave))
-    clean = [rows.filter(~pl.col("corporate_action")) for rows in months]
     chosen = float(np.mean([basket["return"].to_numpy().mean() for basket in baskets]))
+    return with_market(
+        account_returns(paths, costs), account_returns(paths, 2 * costs), selection_p_value(months, chosen)
+    )
+
+
+def selection_p_value(months: list[pl.DataFrame], chosen: float) -> float:
+    clean = [rows.filter(~pl.col("corporate_action")) for rows in months]
+    return float((1 + (random_baskets(clean) >= chosen).sum()) / (1 + SHUFFLES))
+
+
+def with_market(account: pl.DataFrame, double_cost: pl.DataFrame, p_value: float) -> Legs:
     daily = (
-        account_returns(paths, costs)
-        .join(account_returns(paths, 2 * costs).rename({"growth": "double"}), on="date")
+        account.join(double_cost.rename({"growth": "double"}), on="date")
         .join(continuous_close(load_futures()).select("date", "return"), on="date", how="left")
         .join(
             total_return_0050().select("date", (pl.col("index").pct_change()).alias("fund")),
@@ -239,7 +260,7 @@ def build_legs(table: pl.DataFrame, prices: pl.DataFrame, calendar: pl.DataFrame
         daily["return"].to_numpy(),
         daily["fund"].to_numpy(),
         daily["weak"].to_numpy(),
-        float((1 + (random_baskets(clean) >= chosen).sum()) / (1 + SHUFFLES)),
+        p_value,
     )
 
 
