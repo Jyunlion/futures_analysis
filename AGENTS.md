@@ -5,7 +5,7 @@ Single source of truth for every AI coding agent; `CLAUDE.md` and `.gemini/setti
 <!-- ai-workflow:project:start -->
 ## Project
 
-- **What it is:** Research, backtesting and later automated trading of swing strategies on Taiwan index futures (TX, MTX, TMF).
+- **What it is:** Research, backtesting and later automated trading of swing strategies on Taiwan index futures (TX, MTX, TMF), stock futures and cash stocks.
 - **Stack:** Go 1.27 downloads data and later runs schedules and services; Python 3.13 + Polars cleans data and does research; Rust 1.100 holds every trading rule and is exposed to Python through PyO3. Parts hand over data as Parquet described in `contracts/`.
 - **Layout:** see `docs/architecture.md`. `data/` and `artifacts/` are generated, never committed.
 
@@ -25,7 +25,8 @@ Run each command inside the folder named in the first column.
 - Trading rules (sizing, costs, margin, rolling, stops) live only in `core/trading-core`. Never reimplement them elsewhere; Numba or vectorised trials may only screen ideas.
 - Continuous prices are for signals only. Profit and loss use real contract prices.
 - The final test period in `config/splits.json` stays locked. Never set `UNLOCK_FINAL_TEST` or move the split without the owner's approval.
-- Write the reason and pass criteria in `docs/autopilot.md` before running an experiment, and count every variant tried.
+- Write the reason and pass criteria in `docs/autopilot.md` before running an experiment, and count every variant tried. When it ends, move its rules and result to `docs/experiments.md`; search that file by item number, never read it whole.
+- One topic per thread: when the topic changes, hand over through `docs/status.md` and `docs/autopilot.md` and start a new one. Collect several finished items into one PR. While waiting for a download, check every 2 hours at first, then less often.
 - Research items run one at a time; independent data and engineering work may run in parallel.
 - Also ask the owner before opening accounts or using real money.
 - The goal, stop line, validation rules, instrument scope, language split and backtest → paper → real-money order are the owner's decisions, not adjustable "early choices": propose changes to them, never make them.
