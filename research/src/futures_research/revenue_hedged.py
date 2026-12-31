@@ -7,7 +7,7 @@ import numpy as np
 import polars as pl
 
 from futures_research.dataset import load, load_futures, split_bounds
-from futures_research.limit_hits import tick_size
+from futures_research.limit_hits import slippage_rate
 from futures_research.options import index_neutral_return, monthly_statistics
 from futures_research.revenue_futures import SHARPE_MARGIN, both_halves
 from futures_research.revenue_surprise import (
@@ -24,13 +24,12 @@ from futures_research.revenue_surprise import (
 EXPOSURE = 0.8
 STOCK_FEE = 0.001425
 STOCK_TAX = 0.003
-MIN_SLIPPAGE = 0.001
 INDEX_COST = 0.0003
 MIN_TRAINING_SHARPE = 0.5
 
 
 def one_way_cost(price: pl.Expr) -> pl.Expr:
-    return STOCK_FEE + pl.max_horizontal(tick_size(price) / price, pl.lit(MIN_SLIPPAGE))
+    return STOCK_FEE + slippage_rate(price)
 
 
 def with_trading_costs(table: pl.DataFrame, opens: pl.DataFrame, calendar: pl.DataFrame) -> pl.DataFrame:

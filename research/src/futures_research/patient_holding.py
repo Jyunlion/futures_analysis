@@ -8,6 +8,7 @@ from typing import Any
 import numpy as np
 import polars as pl
 
+from futures_research.backtest import sharpe
 from futures_research.dataset import load, split_bounds
 from futures_research.dividend_yield import assess
 from futures_research.revenue_hedged import EXPOSURE
@@ -134,7 +135,7 @@ def beyond_market(stock: np.ndarray, index: np.ndarray) -> dict[str, float]:
     return {
         "beta": beta,
         "annual_alpha": float(rest.mean() * 247),
-        "sharpe": float(rest.mean() / rest.std() * 247**0.5),
+        "sharpe": sharpe(rest),
     }
 
 

@@ -22,6 +22,7 @@ from futures_research.revenue_surprise import (
 )
 
 MIN_SIDE = 5
+MIN_SLIPPAGE = 0.001
 WIDER_LIMIT_FROM = date(2015, 6, 1)
 ROUNDING = 1e-6
 TICKS = ((10, 0.01), (50, 0.05), (100, 0.1), (500, 0.5), (1000, 1.0))
@@ -33,6 +34,10 @@ def tick_size(price: pl.Expr) -> pl.Expr:
     for ceiling, tick in reversed(TICKS):
         size = pl.when(price < ceiling).then(pl.lit(tick)).otherwise(size)
     return size
+
+
+def slippage_rate(price: pl.Expr) -> pl.Expr:
+    return pl.max_horizontal(tick_size(price) / price, pl.lit(MIN_SLIPPAGE))
 
 
 def limit_days(prices: pl.DataFrame, factors: pl.DataFrame) -> pl.DataFrame:

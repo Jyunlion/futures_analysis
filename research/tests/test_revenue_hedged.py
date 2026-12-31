@@ -3,10 +3,10 @@ from datetime import date
 import polars as pl
 import pytest
 
+from futures_research.limit_hits import MIN_SLIPPAGE
 from futures_research.revenue_hedged import (
     EXPOSURE,
     INDEX_COST,
-    MIN_SLIPPAGE,
     STOCK_FEE,
     STOCK_TAX,
     assess,

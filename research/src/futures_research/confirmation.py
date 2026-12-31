@@ -3,7 +3,7 @@ import json
 import numpy as np
 import polars as pl
 
-from futures_research.backtest import continuous_close
+from futures_research.backtest import continuous_close, sharpe
 from futures_research.dataset import load, load_futures
 from futures_research.paths import ARTIFACTS
 from futures_research.signals import foreign_and_basis
@@ -12,10 +12,6 @@ COST_PER_TURNOVER = 0.0002
 SHIFT_RUNS = 2000
 SEED = 20261229
 MARKETS = ("te", "tf")
-
-
-def sharpe(returns: np.ndarray) -> float:
-    return float(returns.mean() / returns.std() * 247**0.5)
 
 
 def annual_mean(returns: np.ndarray) -> float:
