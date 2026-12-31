@@ -1,0 +1,15 @@
+{
+  "name": "stock_institutional",
+  "timezone": "Asia/Taipei",
+  "date_format": "YYYY-MM-DD",
+  "note": "Shares bought and sold per stock by investor type. Investment_Trust is the domestic fund industry. Dealer was split into Dealer_self and Dealer_Hedging in 2014-12.",
+  "available": "20:00 Asia/Taipei on date",
+  "key": ["date", "stock_id", "investor"],
+  "columns": [
+    {"source": "date", "name": "date", "type": "string"},
+    {"source": "stock_id", "name": "stock_id", "type": "string"},
+    {"source": "name", "name": "investor", "type": "string"},
+    {"source": "buy", "name": "buy", "type": "int64"},
+    {"source": "sell", "name": "sell", "type": "int64"}
+  ]
+}
