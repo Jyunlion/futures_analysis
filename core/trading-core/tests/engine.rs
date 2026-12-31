@@ -70,8 +70,8 @@ fn night_session_does_not_fill_but_is_monitored() {
     ];
     let report = run(&bars, &targets(&[(20240102, 4.0), (20240103, 4.0)]), &free()).unwrap();
     let halt = report.events.iter().find(|e| e.kind == EventKind::DrawdownHalt).unwrap();
-    assert_eq!((halt.date, halt.price), (20240104, 8750.0));
-    assert_eq!(report.daily[2].equity, 500_000.0);
+    assert_eq!((halt.date, halt.price), (20240104, 9125.0));
+    assert_eq!(report.daily[2].equity, 650_000.0);
 }
 
 #[test]

@@ -39,7 +39,7 @@ impl Default for Config {
             max_margin_usage: 0.8,
             rebalance_band: 0.1,
             allow_adding_to_losers: false,
-            max_drawdown: 0.5,
+            max_drawdown: 0.35,
             max_daily_loss: 0.2,
             max_trade_loss: 0.25,
             broker_liquidation_ratio: 0.25,
