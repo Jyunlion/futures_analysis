@@ -1,4 +1,5 @@
 import json
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 from typing import Any
@@ -247,15 +248,19 @@ def filled_signal() -> pl.DataFrame:
     return decided.with_columns(pl.col("weak").shift(2)).drop_nulls()
 
 
-def main() -> None:
-    scored, _ = load_scored()
-    table = ranked_by(scored, "blended")
+def period_legs(table: pl.DataFrame) -> Callable[[date, date], Legs]:
     prices = adjusted_prices()
     calendar = decision_calendar(load("taiex_daily", "stock_daily")["date"])
 
     def legs(start: date, end: date) -> Legs:
         return build_legs(table.filter(pl.col("month").is_between(start, end)), prices, calendar)
 
+    return legs
+
+
+def main() -> None:
+    scored, _ = load_scored()
+    legs = period_legs(ranked_by(scored, "blended"))
     train = legs(FIRST_MONTH, split_bounds("train")[1])
     print(json.dumps(assess(train, lambda: legs(*split_bounds("validation"))), indent=2))
 
