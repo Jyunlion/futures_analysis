@@ -6,7 +6,7 @@ import numpy as np
 import polars as pl
 import pytest
 
-from futures_research.backtest import Backtester, continuous_close, performance
+from futures_research.backtest import Backtester, continuous_close, expiry, performance
 from futures_research.baselines import crash_scenario, hold, trend
 from futures_research.confirmation import screen
 from futures_research.dataset import (
@@ -107,6 +107,15 @@ def test_continuous_series_ignores_the_roll_gap() -> None:
     series = continuous_close(bars)
     assert series["contract_month"].to_list() == ["202401", "202401", "202402", "202402"]
     assert series["continuous"].to_list() == [1.0, 1.0, 1.0, 1.0]
+
+
+def test_expiry_is_the_third_wednesday_from_the_core() -> None:
+    months = pl.DataFrame({"contract_month": ["201705", "202401", "202504"]})
+    assert months.select(expiry()).to_series().to_list() == [
+        date(2017, 5, 17),
+        date(2024, 1, 17),
+        date(2025, 4, 16),
+    ]
 
 
 def test_future_prices_do_not_change_past_signals() -> None:

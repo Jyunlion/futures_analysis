@@ -2,6 +2,7 @@ from collections.abc import Callable
 
 import polars as pl
 
+from futures_research.backtest import expiry
 from futures_research.dataset import load
 
 TARGET_VOLATILITY = 0.15
@@ -86,9 +87,7 @@ def expected_dividend_yield(
         .sort("date")
         .select("date", (pl.col("total") / pl.col("spot")).log().alias("paid"))
     )
-    month_start = pl.col("contract_month").str.to_date("%Y%m")
-    first_wednesday = month_start + pl.duration(days=(3 - month_start.dt.weekday().cast(pl.Int32)) % 7)
-    frame = days.with_columns((first_wednesday + pl.duration(days=14)).alias("expiry")).sort("date")
+    frame = days.with_columns(expiry().alias("expiry")).sort("date")
     yields = []
     for year in range(1, DIVIDEND_YEARS + 1):
         for edge in ("date", "expiry"):
