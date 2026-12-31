@@ -1,4 +1,4 @@
-use ::trading_core::{Bar, Config, Session, run};
+use ::trading_core::{Bar, Config, Session, run, third_wednesday};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
@@ -96,7 +96,16 @@ impl Market {
     }
 }
 
+#[pyfunction]
+fn expiry_date(contract_month: u32) -> PyResult<i32> {
+    if !(1..=12).contains(&(contract_month % 100)) {
+        return Err(PyValueError::new_err(format!("invalid contract month {contract_month}")));
+    }
+    Ok(third_wednesday(contract_month))
+}
+
 #[pymodule]
 fn trading_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_function(wrap_pyfunction!(expiry_date, m)?)?;
     m.add_class::<Market>()
 }

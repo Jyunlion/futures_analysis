@@ -6,7 +6,7 @@ import numpy as np
 import polars as pl
 import pytest
 
-from futures_research.backtest import Backtester, continuous_close, performance
+from futures_research.backtest import Backtester, continuous_close, expiry, performance
 from futures_research.baselines import crash_scenario, hold, trend
 from futures_research.confirmation import screen
 from futures_research.dataset import (
@@ -18,7 +18,7 @@ from futures_research.dataset import (
     split_bounds,
 )
 from futures_research.options import index_neutral_return, leg_cost, put_spreads
-from futures_research.outcomes import block_bootstrap, simulate_year
+from futures_research.outcomes import block_bootstrap, simulate
 from futures_research.paths import CONTRACTS
 from futures_research.signals import (
     average_of,
@@ -109,6 +109,15 @@ def test_continuous_series_ignores_the_roll_gap() -> None:
     assert series["continuous"].to_list() == [1.0, 1.0, 1.0, 1.0]
 
 
+def test_expiry_is_the_third_wednesday_from_the_core() -> None:
+    months = pl.DataFrame({"contract_month": ["201705", "202401", "202504"]})
+    assert months.select(expiry()).to_series().to_list() == [
+        date(2017, 5, 17),
+        date(2024, 1, 17),
+        date(2025, 4, 16),
+    ]
+
+
 def test_future_prices_do_not_change_past_signals() -> None:
     days = pl.date_range(date(2020, 1, 1), date(2021, 6, 1), eager=True)
     prices = np.exp(np.random.default_rng(1).normal(0, 0.01, len(days)).cumsum())
@@ -134,20 +143,31 @@ def test_locked_crash_loses_more_than_the_stop_line_when_leveraged() -> None:
     assert crash_scenario(2.0) < -0.5
 
 
-def test_yearly_simulation_stops_at_half() -> None:
-    falling = np.full((1, 247), -0.01)
-    assert simulate_year(falling)["p_stop"] == 1.0
-    rising = np.full((1, 247), 0.005)
-    assert simulate_year(rising)["p_triple"] == 1.0
-    round_trip = np.concatenate([np.full((1, 130), 0.01), np.full((1, 117), -0.005)], axis=1)
-    outcome = simulate_year(round_trip)
-    assert (outcome["p_touch_triple"], outcome["p_triple"], outcome["p_stop"]) == (1.0, 0.0, 0.0)
+def test_simulation_stops_at_the_drawdown_limit() -> None:
+    falling = simulate(np.full((1, 247), -0.01))
+    assert falling["p_stop"] == 1.0
+    assert falling["median"] == pytest.approx(0.65, abs=0.01)
+
+
+def test_goal_is_an_annual_rate_over_the_whole_horizon() -> None:
+    twelve_percent = 1.12 ** (1 / 247) - 1
+    sixteen_percent = 1.16 ** (1 / 247) - 1
+    for days in (247, 5 * 247):
+        assert simulate(np.full((1, days), twelve_percent))["p_goal"] == 0.0
+        assert simulate(np.full((1, days), sixteen_percent))["p_goal"] == 1.0
+
+
+def test_goal_does_not_count_once_the_stop_was_hit() -> None:
+    crash = np.concatenate([np.full((1, 200), 0.01), np.full((1, 47), -0.01)], axis=1)
+    outcome = simulate(crash)
+    assert (outcome["p_stop"], outcome["p_goal"], outcome["p_loss"]) == (1.0, 0.0, 0.0)
 
 
 def test_bootstrap_is_reproducible_and_keeps_blocks() -> None:
     values = np.arange(1000.0)
     sample = block_bootstrap(values, samples=50)
     assert np.array_equal(sample, block_bootstrap(values, samples=50))
+    assert block_bootstrap(values, samples=3, years=5).shape == (3, 5 * 247)
     assert (np.diff(sample, axis=1) == 1).mean() > 0.9
 
 

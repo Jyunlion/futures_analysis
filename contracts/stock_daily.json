@@ -2,7 +2,7 @@
   "name": "stock_daily",
   "timezone": "Asia/Taipei",
   "date_format": "YYYY-MM-DD",
-  "note": "Unadjusted prices in TWD or index points.",
+  "note": "Unadjusted prices in TWD or index points. change is close minus the reference price, but it is 0 on ex-dividend dates.",
   "available": "17:30 Asia/Taipei on date",
   "key": [
     "date",
@@ -37,6 +37,11 @@
     {
       "source": "close",
       "name": "close",
+      "type": "float64"
+    },
+    {
+      "source": "spread",
+      "name": "change",
       "type": "float64"
     },
     {

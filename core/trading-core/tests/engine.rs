@@ -70,8 +70,8 @@ fn night_session_does_not_fill_but_is_monitored() {
     ];
     let report = run(&bars, &targets(&[(20240102, 4.0), (20240103, 4.0)]), &free()).unwrap();
     let halt = report.events.iter().find(|e| e.kind == EventKind::DrawdownHalt).unwrap();
-    assert_eq!((halt.date, halt.price), (20240104, 8750.0));
-    assert_eq!(report.daily[2].equity, 500_000.0);
+    assert_eq!((halt.date, halt.price), (20240104, 9125.0));
+    assert_eq!(report.daily[2].equity, 650_000.0);
 }
 
 #[test]
@@ -134,6 +134,61 @@ fn charges_commission_tax_and_slippage() {
     let report = run(&bars, &targets(&[(20240102, 1.0)]), &config).unwrap();
     assert_eq!(report.daily[1].units, 20);
     assert_eq!(report.daily[1].cost, 50.0 + 80.0 + 2.0 * 200.0);
+}
+
+#[test]
+fn adding_one_micro_contract_pays_for_one_contract_only() {
+    let bars = [
+        day(20240102, 202402, flat(10000.0)),
+        day(20240103, 202402, flat(10000.0)),
+        day(20240104, 202402, flat(10000.0)),
+    ];
+    let config = Config {
+        initial_capital: 2_000_000.0,
+        commission_per_lot: [50.0, 25.0, 15.0],
+        cost_multiplier: 1.0,
+        rebalance_band: 0.0,
+        allow_adding_to_losers: true,
+        ..free()
+    };
+    let plan = targets(&[(20240102, 0.95), (20240103, 1.001)]);
+    let report = run(&bars, &plan, &config).unwrap();
+    assert_eq!([report.daily[1].units, report.daily[2].units], [19, 20]);
+    assert_eq!(report.daily[2].cost, 15.0 + 2.0);
+}
+
+#[test]
+fn trade_loss_stop_adds_up_over_several_days() {
+    let bars = [
+        day(20240102, 202402, flat(10000.0)),
+        day(20240103, 202402, flat(10000.0)),
+        day(20240104, 202402, [9500.0, 9600.0, 9400.0, 9500.0]),
+        day(20240105, 202402, [9400.0, 9400.0, 8700.0, 9000.0]),
+    ];
+    let config = Config {
+        max_trade_loss: 0.25,
+        ..free()
+    };
+    let report = run(&bars, &targets(&[(20240102, 2.0)]), &config).unwrap();
+    assert_eq!(kinds(&report), [EventKind::Trade, EventKind::TradeLossStop]);
+    assert_eq!((report.events[1].date, report.events[1].price), (20240105, 8750.0));
+    assert_eq!(report.daily[3].equity, 750_000.0);
+}
+
+#[test]
+fn broker_liquidates_below_a_quarter_of_the_initial_margin() {
+    let bars = [
+        day(20240102, 202402, flat(10000.0)),
+        day(20240103, 202402, flat(10000.0)),
+        day(20240104, 202402, [9500.0, 9500.0, 8300.0, 8400.0]),
+    ];
+    let config = Config {
+        max_drawdown: 0.99,
+        ..free()
+    };
+    let report = run(&bars, &targets(&[(20240102, 5.0)]), &config).unwrap();
+    assert_eq!(kinds(&report), [EventKind::Trade, EventKind::BrokerLiquidation]);
+    assert_eq!(report.daily[2].equity, 50.0 * 265_000.0 / 20.0 * 0.25);
 }
 
 #[test]

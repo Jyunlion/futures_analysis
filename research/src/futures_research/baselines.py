@@ -7,7 +7,7 @@ import polars as pl
 
 from futures_research.backtest import Backtester, continuous_close, performance
 from futures_research.dataset import load, load_futures, split_bounds
-from futures_research.outcomes import block_bootstrap, required_edge, simulate_year, summarize
+from futures_research.outcomes import MAX_DRAWDOWN, bootstrap_outcomes, summarize
 from futures_research.paths import ARTIFACTS
 
 CAPITAL = 1_000_000.0
@@ -40,7 +40,7 @@ def yearly_outcomes(
         .group_by_dynamic("date", every="1mo")
         .agg(pl.col("date").first().alias("first"))["first"]
     )
-    finals, touched, stopped = [], [], []
+    finals, stopped = [], []
     for first in starts:
         last = (
             first.replace(year=first.year + 1)
@@ -49,11 +49,10 @@ def yearly_outcomes(
         )
         if last > end:
             break
-        result = tester.run(targets, first, last, **{**limits, "max_drawdown": 0.5})
+        result = tester.run(targets, first, last, **{**limits, "max_drawdown": MAX_DRAWDOWN})
         finals.append(result.daily["equity"][-1] / CAPITAL)
         stopped.append("drawdown_halt" in result.events["kind"].to_list())
-        touched.append(bool((result.daily["equity"] >= 3 * CAPITAL).any()))
-    return {**summarize(np.array(finals), np.array(touched), np.array(stopped)), "windows": len(finals)}
+    return {**summarize(np.array(finals), np.array(stopped)), "windows": len(finals)}
 
 
 def daily_returns(equity: pl.Series) -> np.ndarray:
@@ -75,7 +74,7 @@ def evaluate(
         "sharpe_products_of_the_time": performance(historical.daily["equity"].to_numpy())["sharpe"],
         "events": dict(kinds),
         "rolling_years": yearly_outcomes(tester, targets, start, end, limits),
-        "bootstrap": simulate_year(block_bootstrap(daily_returns(result.daily["equity"]))),
+        "bootstrap": bootstrap_outcomes(daily_returns(result.daily["equity"])),
     }
 
 
@@ -128,7 +127,7 @@ def cash_benchmark(frame: pl.DataFrame, start: date, end: date) -> dict[str, Any
     return {
         **performance(equity),
         "from": str(window["date"][0]),
-        "bootstrap": simulate_year(block_bootstrap(returns)),
+        "bootstrap": bootstrap_outcomes(returns),
     }
 
 
@@ -166,11 +165,6 @@ def main() -> None:
         report[period]["trend_control"] = shifted_signal_control(tester, trend(series, 1.0), start, end)
         report[period]["etf0050_total_return"] = cash_benchmark(total_return_0050(), start, end)
     report["crash_three_limit_down_days"] = {f"{lev}x": crash_scenario(lev) for lev in (1.0, 2.0, 3.0)}
-    report["required_edge"] = [
-        {"sharpe": sharpe, "volatility": volatility, **required_edge(sharpe, volatility)}
-        for sharpe in (0.0, 0.5, 1.0, 1.5, 2.0)
-        for volatility in (0.2, 0.4, 0.6, 0.8, 1.0, 1.2)
-    ]
     ARTIFACTS.mkdir(exist_ok=True)
     (ARTIFACTS / "baselines.json").write_text(json.dumps(report, indent=2))
     print(json.dumps(report, indent=2))
