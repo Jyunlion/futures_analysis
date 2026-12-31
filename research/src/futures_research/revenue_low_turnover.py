@@ -51,10 +51,10 @@ def fund_returns(index: pl.DataFrame, calendar: pl.DataFrame) -> pl.DataFrame:
     )
 
 
-def buffered_names(rows: pl.DataFrame, held: set[str]) -> pl.DataFrame:
+def buffered_names(rows: pl.DataFrame, held: set[str], keep_share: float = KEEP_SHARE) -> pl.DataFrame:
     ranked = rows.sort("surprise", maintain_order=True, descending=True)["stock_id"].to_list()
     size = int(len(ranked) * SIDE_SHARE)
-    kept = [name for name in ranked[: int(len(ranked) * KEEP_SHARE)] if name in held][:size]
+    kept = [name for name in ranked[: int(len(ranked) * keep_share)] if name in held][:size]
     added = [name for name in ranked if name not in held][: size - len(kept)]
     return rows.filter(pl.col("stock_id").is_in(kept + added))
 
@@ -66,11 +66,11 @@ def with_measured_return(basket: pl.DataFrame) -> pl.DataFrame:
     )
 
 
-def buffered_baskets(months: list[pl.DataFrame]) -> list[pl.DataFrame]:
+def buffered_baskets(months: list[pl.DataFrame], keep_share: float = KEEP_SHARE) -> list[pl.DataFrame]:
     baskets = []
     held: set[str] = set()
     for rows in months:
-        basket = buffered_names(rows, held)
+        basket = buffered_names(rows, held, keep_share)
         held = set(basket["stock_id"])
         baskets.append(with_measured_return(basket))
     return baskets
