@@ -55,7 +55,7 @@
 - 目前一檔都還沒抓到：當天只查了 2 檔確認欄位，下載器第一個請求就被 402 擋下。先等額度恢復，照節奏每 2 小時試一次。
 - 下載設定與腳本在 `/mnt/project-files/ingest-resume/`：先在 `ingest/` 執行 `go build -o /tmp/ingest ./cmd/ingest`，再執行 `dl.sh sample_cfg.json`（98 檔小樣本），合格後改用 `full.json`（778 檔）。腳本每次最多等 9.5 分鐘，再執行一次就會接著等；抓到的原始檔備份在 `raw-backup/`，換容器時先複製回 `data/raw/`。
 - 計算程式已寫好：抓完後在 `research/` 執行 `uv run python -m futures_research.trust_buying`，只算第一步的訓練期，不會讀驗證期。小樣本只核對筆數、起始日與缺漏，不要拿它跑這支程式。
-- **換容器時先把 `raw-backup/manifest.json` 複製到 `data/raw/` 再下載**，否則備份的清單會被只有新檔的清單蓋掉。
+- **換容器時先把 `raw-backup/manifest.json` 複製到 `data/raw/` 再下載**，並核對筆數（2026-12-31 為 6,682 筆），否則備份的清單會被只有新檔的清單蓋掉。備用副本在 `/mnt/project-files/manifest-copy/`。下載器尚未修正，要不要修由擁有者決定。
 - 重算第 39 題用 `patient_holding.py` 的 `capped`；第一半股票只用 `load_panel("")`，不要合併 `_reserved`。
 
 不排入：美國 VIX、景氣燈號、營收合計預測大盤、電子對金融期貨價差，理由是資訊重複、要付費，或只有一個標的、樣本太少。
