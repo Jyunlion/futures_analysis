@@ -154,24 +154,25 @@ def assess(
     }
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--attempts", type=int, required=True)
-    attempts = parser.parse_args().attempts
+def load_inputs() -> tuple[pl.DataFrame, pl.DataFrame]:
     calendar = decision_calendar(load("taiex_daily", "stock_daily")["date"])
     opens = both_halves("stock_price", "stock_daily").filter(pl.col("open") > 0)
     table = with_trading_costs(pl.concat([load_panel(""), load_panel(RESERVED)]), opens, calendar)
     benchmarks = hedge_returns(load_futures(), calendar).join(
         fund_returns(total_return_0050(), calendar), on="month"
     )
-    report = assess(
-        table,
-        benchmarks,
-        (FIRST_MONTH, split_bounds("train")[1]),
-        split_bounds("validation"),
-        attempts,
-    )
-    print(json.dumps(report, indent=2))
+    return table, benchmarks
+
+
+def assess_periods(table: pl.DataFrame, benchmarks: pl.DataFrame, attempts: int) -> dict[str, Any]:
+    train = (FIRST_MONTH, split_bounds("train")[1])
+    return assess(table, benchmarks, train, split_bounds("validation"), attempts)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--attempts", type=int, required=True)
+    print(json.dumps(assess_periods(*load_inputs(), parser.parse_args().attempts), indent=2))
 
 
 if __name__ == "__main__":
