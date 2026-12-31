@@ -1,6 +1,6 @@
 # 資料
 
-下載清單在 `config/datasets.json`，欄位、型別、時區與公布時間在 `contracts/`，讀取時自動檢查。原始回應以 gzip 存在 `data/raw/`，並備份到專案共用資料夾 `raw-backup/`。
+下載清單在 `config/datasets.json`，欄位、型別、時區與公布時間在 `contracts/`，讀取時自動檢查。原始回應以 gzip 存在 `data/raw/`，並備份到專案共用資料夾 `raw-backup/`。備份的 `manifest.json` 會合併各台機器的下載紀錄；讀不懂時直接中止，不覆寫。
 
 ## 可用資料（未註明者為 FinMind 免費會員）
 | 資料 | 起始日 | 可用時間（台北） |
