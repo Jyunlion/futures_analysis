@@ -1,4 +1,6 @@
+import argparse
 import json
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 from typing import Any
@@ -23,7 +25,11 @@ from futures_research.trend_hedge import (
 )
 
 KEEP_SHARE = 0.6
-ATTEMPTS = 29
+MAX_MULTIPLE = 2.0
+ATTEMPTS = {"drift": 29, "capped": 30}
+
+
+Weighting = Callable[[dict[str, float], list[str]], dict[str, float]]
 
 
 @dataclass(frozen=True)
@@ -36,7 +42,23 @@ def column(basket: pl.DataFrame, name: str) -> dict[str, float]:
     return dict(zip(basket["stock_id"], basket[name], strict=True))
 
 
-def drifting_holdings(baskets: list[pl.DataFrame]) -> list[Holding]:
+def drift_weights(kept: dict[str, float], added: list[str]) -> dict[str, float]:
+    room = max(EXPOSURE - sum(kept.values()), 0.0)
+    return kept | {name: room / len(added) for name in added}
+
+
+def capped_weights(kept: dict[str, float], added: list[str]) -> dict[str, float]:
+    target = EXPOSURE / (len(kept) + len(added))
+    trimmed = {name: min(weight, MAX_MULTIPLE * target) for name, weight in kept.items()}
+    room = EXPOSURE - target * len(added)
+    shrink = min(1.0, room / sum(trimmed.values())) if trimmed else 1.0
+    return {name: weight * shrink for name, weight in trimmed.items()} | dict.fromkeys(added, target)
+
+
+WEIGHTINGS: dict[str, Weighting] = {"drift": drift_weights, "capped": capped_weights}
+
+
+def patient_holdings(baskets: list[pl.DataFrame], weighting: Weighting) -> list[Holding]:
     holdings: list[Holding] = []
     held: dict[str, float] = {}
     sell_cost: dict[str, float] = {}
@@ -44,12 +66,11 @@ def drifting_holdings(baskets: list[pl.DataFrame]) -> list[Holding]:
         names = basket["stock_id"].to_list()
         buy_cost = column(basket, "buy_cost")
         kept = {name: held[name] for name in names if name in held}
-        added = [name for name in names if name not in held]
-        room = max(EXPOSURE - sum(kept.values()), 0.0)
-        bought = {name: room / len(added) for name in added}
-        cost = sum(weight * sell_cost[name] for name, weight in held.items() if name not in kept)
+        weights = weighting(kept, [name for name in names if name not in held])
+        sold = {name: max(weight - weights.get(name, 0.0), 0.0) for name, weight in held.items()}
+        bought = {name: max(weight - held.get(name, 0.0), 0.0) for name, weight in weights.items()}
+        cost = sum(weight * sell_cost[name] for name, weight in sold.items())
         cost += sum(weight * buy_cost[name] for name, weight in bought.items())
-        weights = kept | bought
         holdings.append(Holding(weights, cost))
         gains = column(basket, "return")
         equity = 1 + sum(weight * gains[name] for name, weight in weights.items())
@@ -57,6 +78,11 @@ def drifting_holdings(baskets: list[pl.DataFrame]) -> list[Holding]:
         sell_cost = column(basket, "sell_cost")
     final_sale = sum(weight * sell_cost[name] for name, weight in held.items())
     return [*holdings[:-1], Holding(holdings[-1].weights, holdings[-1].cost + final_sale)]
+
+
+def fewest_effective_names(holdings: list[Holding]) -> float:
+    weights = [np.array(list(holding.weights.values())) for holding in holdings]
+    return min(float(one.sum() ** 2 / (one**2).sum()) for one in weights)
 
 
 def growth_path(values: pl.DataFrame, holding: Holding, cost: float) -> pl.DataFrame:
@@ -74,11 +100,11 @@ def chained(paths: list[pl.DataFrame]) -> pl.DataFrame:
 
 
 def build_legs(
-    table: pl.DataFrame, prices: pl.DataFrame, calendar: pl.DataFrame
+    table: pl.DataFrame, prices: pl.DataFrame, calendar: pl.DataFrame, weighting: Weighting
 ) -> tuple[Legs, dict[str, float]]:
     months = usable_months(table)
     baskets = buffered_baskets(months, KEEP_SHARE)
-    holdings = drifting_holdings(baskets)
+    holdings = patient_holdings(baskets, weighting)
     spans = holding_spans(calendar)
     single, double = [], []
     for basket, holding in zip(baskets, holdings, strict=True):
@@ -96,6 +122,7 @@ def build_legs(
         "annual_cost": 12 * float(np.mean([holding.cost for holding in holdings])),
         "average_exposure": float(np.mean([sum(holding.weights.values()) for holding in holdings])),
         "largest_weight": max(max(holding.weights.values()) for holding in holdings),
+        "fewest_effective_names": fewest_effective_names(holdings),
     }
     legs = with_market(chained(single), chained(double), selection_p_value(months, float(np.mean(chosen))))
     return legs, trading
@@ -112,20 +139,25 @@ def beyond_market(stock: np.ndarray, index: np.ndarray) -> dict[str, float]:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("weighting", choices=sorted(WEIGHTINGS))
+    chosen = parser.parse_args().weighting
     scored, _ = load_scored()
     table = ranked_by(scored, "blended")
     prices = adjusted_prices()
     calendar = decision_calendar(load("taiex_daily", "stock_daily")["date"])
 
     def period(start: date, end: date) -> tuple[Legs, dict[str, float]]:
-        return build_legs(table.filter(pl.col("month").is_between(start, end)), prices, calendar)
+        return build_legs(
+            table.filter(pl.col("month").is_between(start, end)), prices, calendar, WEIGHTINGS[chosen]
+        )
 
     train, trading = period(FIRST_MONTH, split_bounds("train")[1])
     report: dict[str, Any] = {
         "trading": trading,
         "beyond_market": beyond_market(train.stock, train.index),
         "beyond_market_without_cost": beyond_market(2 * train.stock - train.stock_double_cost, train.index),
-        **assess(train, lambda: period(*split_bounds("validation"))[0], ATTEMPTS),
+        **assess(train, lambda: period(*split_bounds("validation"))[0], ATTEMPTS[chosen]),
     }
     print(json.dumps(report, indent=2))
 
