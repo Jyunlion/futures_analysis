@@ -8,6 +8,7 @@ import polars as pl
 import trading_core
 
 from futures_research.dataset import load_futures
+from futures_research.outcomes import TRADING_DAYS
 
 
 @dataclass(frozen=True)
@@ -22,6 +23,16 @@ def yyyymmdd(day: date) -> int:
 
 def to_int_dates(column: str = "date") -> pl.Expr:
     return pl.col(column).dt.strftime("%Y%m%d").cast(pl.Int32)
+
+
+def expiry(contract_month: str = "contract_month") -> pl.Expr:
+    return (
+        pl.col(contract_month)
+        .cast(pl.UInt32)
+        .map_elements(trading_core.expiry_date, return_dtype=pl.Int32)
+        .cast(pl.String)
+        .str.to_date("%Y%m%d")
+    )
 
 
 class Backtester:
@@ -59,9 +70,7 @@ class Backtester:
 
 def continuous_close(bars: pl.DataFrame, roll_days_before_expiry: int = 2) -> pl.DataFrame:
     day = bars.filter((pl.col("session") == "position") & (pl.col("volume") > 0))
-    month_start = pl.col("contract_month").str.to_date("%Y%m")
-    first_wednesday = month_start + pl.duration(days=(3 - month_start.dt.weekday().cast(pl.Int32)) % 7)
-    roll_day = first_wednesday + pl.duration(days=14 - roll_days_before_expiry)
+    roll_day = expiry() - pl.duration(days=roll_days_before_expiry)
     marked = day.with_columns(
         roll_day.alias("roll_day"),
         pl.when(pl.col("settlement") > 0).then("settlement").otherwise("close").alias("mark"),
@@ -79,16 +88,20 @@ def continuous_close(bars: pl.DataFrame, roll_days_before_expiry: int = 2) -> pl
     )
 
 
+def sharpe(returns: np.ndarray) -> float:
+    volatility = float(returns.std() * np.sqrt(TRADING_DAYS))
+    return float(returns.mean() * TRADING_DAYS / volatility) if volatility else 0.0
+
+
 def performance(equity: np.ndarray, initial: float = 1_000_000.0) -> dict[str, float]:
     path = np.concatenate([[initial], equity])
     returns = path[1:] / path[:-1] - 1
-    years = len(returns) / 247
+    years = len(returns) / TRADING_DAYS
     drawdown = 1 - path / np.maximum.accumulate(path)
-    volatility = float(returns.std() * np.sqrt(247))
     return {
         "final": float(path[-1]),
         "annual_return": float((path[-1] / initial) ** (1 / years) - 1),
-        "volatility": volatility,
-        "sharpe": float(returns.mean() * 247 / volatility) if volatility else 0.0,
+        "volatility": float(returns.std() * np.sqrt(TRADING_DAYS)),
+        "sharpe": sharpe(returns),
         "max_drawdown": float(drawdown.max()),
     }

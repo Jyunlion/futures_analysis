@@ -6,7 +6,7 @@ import numpy as np
 import polars as pl
 
 from futures_research.dataset import load_futures, load_partitions, split_bounds
-from futures_research.limit_hits import tick_size
+from futures_research.limit_hits import slippage_rate
 from futures_research.options import monthly_statistics
 from futures_research.revenue_surprise import (
     ANNOUNCED_BY,
@@ -23,7 +23,6 @@ from futures_research.revenue_surprise import (
 )
 from futures_research.stock_futures import MIN_VOLUME, VOLUME_WINDOW, front_month, load_stock_futures
 
-MIN_SLIPPAGE = 0.001
 FEE_AND_TAX = 0.00022
 INDEX_TICK = 1.0
 INDEX_FEE_AND_TAX = 0.00004
@@ -72,7 +71,7 @@ def tradable(bars: pl.DataFrame, calendar: pl.DataFrame) -> pl.DataFrame:
 
 
 def one_way_cost(price: pl.Expr) -> pl.Expr:
-    return pl.max_horizontal(tick_size(price) / price, pl.lit(MIN_SLIPPAGE)) + FEE_AND_TAX
+    return slippage_rate(price) + FEE_AND_TAX
 
 
 def contract_returns(bars: pl.DataFrame, calendar: pl.DataFrame, factors: pl.DataFrame) -> pl.DataFrame:

@@ -7,7 +7,7 @@ from typing import Any
 import numpy as np
 import polars as pl
 
-from futures_research.backtest import continuous_close, performance
+from futures_research.backtest import continuous_close, performance, sharpe
 from futures_research.baselines import total_return_0050
 from futures_research.dataset import load, load_futures, split_bounds
 from futures_research.outcomes import GOAL_ANNUAL_RETURN, MAX_DRAWDOWN, bootstrap_outcomes
@@ -89,10 +89,6 @@ def combined_returns(
     position = filled_position(weak, otherwise)
     turnover = np.abs(np.diff(position, prepend=0.0))
     return np.asarray(stock + position * index - turnover * cost)
-
-
-def sharpe(returns: np.ndarray) -> float:
-    return float(returns.mean() / returns.std() * 247**0.5)
 
 
 def timing_p_value(legs: Legs, otherwise: float) -> float:
