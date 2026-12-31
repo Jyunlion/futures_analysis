@@ -57,17 +57,21 @@ def ranked_by(table: pl.DataFrame, score: str) -> pl.DataFrame:
     return table.with_columns(pl.col(score).alias("surprise"))
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--attempts", type=int, required=True)
-    attempts = parser.parse_args().attempts
+def load_scored() -> tuple[pl.DataFrame, pl.DataFrame]:
     table, benchmarks = load_inputs()
     volatility = past_volatility(
         both_halves("stock_price", "stock_daily"),
         dividend_factors(both_halves("stock_dividend", "dividend_result")),
         decision_calendar(load("taiex_daily", "stock_daily")["date"]),
     )
-    scored = with_scores(table, volatility)
+    return with_scores(table, volatility), benchmarks
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--attempts", type=int, required=True)
+    attempts = parser.parse_args().attempts
+    scored, benchmarks = load_scored()
     training = scored.filter(pl.col("month").is_between(FIRST_MONTH, split_bounds("train")[1]))
     report = {
         **assess_periods(ranked_by(scored, "blended"), benchmarks, attempts),
