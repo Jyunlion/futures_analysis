@@ -96,6 +96,39 @@ pub fn lots(units: i64) -> [i64; PRODUCTS] {
     })
 }
 
+pub fn units_of(lots: [i64; PRODUCTS]) -> i64 {
+    lots.iter().zip(UNITS_PER_LOT).map(|(count, size)| count * size).sum()
+}
+
+pub fn adjusted_lots(held: [i64; PRODUCTS], units: i64) -> [i64; PRODUCTS] {
+    let current = units_of(held);
+    if current == 0 || units.signum() != current.signum() {
+        return lots(units);
+    }
+    if units.abs() >= current.abs() {
+        return add(held, lots(units - current));
+    }
+    let direction = current.signum();
+    let mut left = held;
+    let mut rest = (current - units).abs();
+    for i in 0..PRODUCTS {
+        let closed = left[i].abs().min(rest / UNITS_PER_LOT[i]);
+        left[i] -= closed * direction;
+        rest -= closed * UNITS_PER_LOT[i];
+    }
+    match (0..PRODUCTS).rev().find(|&i| rest > 0 && left[i] != 0) {
+        Some(split) => {
+            left[split] -= direction;
+            add(left, lots((UNITS_PER_LOT[split] - rest) * direction))
+        }
+        None => left,
+    }
+}
+
+fn add(first: [i64; PRODUCTS], second: [i64; PRODUCTS]) -> [i64; PRODUCTS] {
+    std::array::from_fn(|i| first[i] + second[i])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -104,6 +137,40 @@ mod tests {
     fn splits_units_into_largest_contracts() {
         assert_eq!(lots(47), [2, 1, 2]);
         assert_eq!(lots(-26), [-1, -1, -1]);
+    }
+
+    #[test]
+    fn adding_keeps_the_contracts_already_held() {
+        assert_eq!(adjusted_lots([0, 3, 4], 20), [0, 3, 5]);
+        assert_eq!(adjusted_lots([0, -3, -4], -20), [0, -3, -5]);
+    }
+
+    #[test]
+    fn reducing_closes_held_contracts_and_splits_one_only_when_needed() {
+        assert_eq!(adjusted_lots([0, 3, 5], 19), [0, 3, 4]);
+        assert_eq!(adjusted_lots([1, 0, 0], 19), [0, 3, 4]);
+        assert_eq!(adjusted_lots([0, 2, 3], 9), [0, 1, 4]);
+    }
+
+    #[test]
+    fn reversing_or_opening_uses_the_largest_contracts() {
+        assert_eq!(adjusted_lots([0, 3, 5], -26), [-1, -1, -1]);
+        assert_eq!(adjusted_lots([0, 0, 0], 47), [2, 1, 2]);
+        assert_eq!(adjusted_lots([0, 3, 5], 0), [0, 0, 0]);
+    }
+
+    #[test]
+    fn adjusted_lots_always_add_up_without_opposite_positions() {
+        for start in -60..=60 {
+            for middle in -60..=60 {
+                let held = adjusted_lots(lots(start), middle);
+                for end in [-41, -7, 0, 3, 19, 20, 44] {
+                    let after = adjusted_lots(held, end);
+                    assert_eq!(units_of(after), end);
+                    assert!(after.iter().all(|&count| count * end.signum() >= 0));
+                }
+            }
+        }
     }
 
     #[test]

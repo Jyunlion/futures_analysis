@@ -1,6 +1,6 @@
 use crate::calendar::roll_date;
 use crate::market::{Bar, TradingDate, group_by_date};
-use crate::rules::{Margin, MarketRules, PRODUCTS, UNIT_VALUE, lots, official};
+use crate::rules::{Margin, MarketRules, PRODUCTS, UNIT_VALUE, UNITS_PER_LOT, adjusted_lots, official};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 
@@ -132,6 +132,7 @@ struct Account<'a> {
     day_start: f64,
     trade_start: f64,
     units: i64,
+    lots: [i64; PRODUCTS],
     contract: u32,
     mark: f64,
     cost_today: f64,
@@ -195,6 +196,7 @@ impl<'a> Account<'a> {
             day_start: equity,
             trade_start: equity,
             units: 0,
+            lots: [0; PRODUCTS],
             contract: 0,
             mark: 0.0,
             cost_today: 0.0,
@@ -232,15 +234,14 @@ impl<'a> Account<'a> {
         });
     }
 
-    fn trading_cost(&self, date: i32, from: i64, to: i64, price: f64) -> f64 {
-        let (before, after) = (lots(from), lots(to));
+    fn trading_cost(&self, date: i32, after: [i64; PRODUCTS], price: f64) -> f64 {
         let slippage = self.config.slippage_points.max(price * self.config.slippage_rate);
         let mut total = 0.0;
         for i in 0..PRODUCTS {
-            let count = (after[i] - before[i]).abs() as f64;
-            let value = price * crate::rules::UNITS_PER_LOT[i] as f64 * UNIT_VALUE;
+            let count = (after[i] - self.lots[i]).abs() as f64;
+            let value = price * UNITS_PER_LOT[i] as f64 * UNIT_VALUE;
             let tax = (value * self.rules.tax_rate(date)).round();
-            let slip = slippage * crate::rules::UNITS_PER_LOT[i] as f64 * UNIT_VALUE;
+            let slip = slippage * UNITS_PER_LOT[i] as f64 * UNIT_VALUE;
             total += count * (self.config.commission_per_lot[i] + tax + slip);
         }
         total * self.config.cost_multiplier
@@ -248,7 +249,8 @@ impl<'a> Account<'a> {
 
     fn execute(&mut self, date: i32, units: i64, contract: u32, price: f64, kind: EventKind) {
         self.mark = price;
-        let cost = self.trading_cost(date, self.units, units, price);
+        let lots = adjusted_lots(self.lots, units);
+        let cost = self.trading_cost(date, lots, price);
         let opens_trade = self.units == 0 || self.units.signum() != units.signum();
         if opens_trade && kind != EventKind::Roll {
             self.trade_start = self.equity;
@@ -257,6 +259,7 @@ impl<'a> Account<'a> {
         self.cost_today += cost;
         self.record(date, kind, contract, units - self.units, price, cost);
         self.units = units;
+        self.lots = lots;
         self.contract = contract;
     }
 
@@ -336,6 +339,7 @@ impl<'a> Account<'a> {
                 None => {
                     self.record(date, EventKind::Expired, self.contract, -self.units, self.mark, 0.0);
                     self.units = 0;
+                    self.lots = [0; PRODUCTS];
                 }
             }
         }
