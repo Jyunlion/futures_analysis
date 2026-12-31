@@ -1,4 +1,4 @@
-use ::trading_core::{Bar, Config, Session, run, third_wednesday};
+use ::trading_core::{Bar, Config, Session, StockBar, StockConfig, run, run_stocks, third_wednesday};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
@@ -96,6 +96,80 @@ impl Market {
     }
 }
 
+#[pyclass(frozen)]
+struct StockMarket {
+    bars: Vec<StockBar>,
+}
+
+#[pymethods]
+impl StockMarket {
+    #[new]
+    fn new(
+        date: Vec<i32>,
+        stock: Vec<u32>,
+        open: Vec<f64>,
+        close: Vec<f64>,
+        volume: Vec<i64>,
+        cash_dividend: Vec<f64>,
+        share_ratio: Vec<f64>,
+    ) -> PyResult<Self> {
+        let n = date.len();
+        let lengths = [
+            stock.len(),
+            open.len(),
+            close.len(),
+            volume.len(),
+            cash_dividend.len(),
+            share_ratio.len(),
+        ];
+        if lengths.iter().any(|&len| len != n) {
+            return Err(PyValueError::new_err("columns must have the same length"));
+        }
+        let bars = (0..n)
+            .map(|i| StockBar {
+                date: date[i],
+                stock: stock[i],
+                open: open[i],
+                close: close[i],
+                volume: volume[i],
+                cash_dividend: cash_dividend[i],
+                share_ratio: share_ratio[i],
+            })
+            .collect();
+        Ok(Self { bars })
+    }
+
+    fn backtest<'py>(
+        &self,
+        py: Python<'py>,
+        dates: Vec<i32>,
+        baskets: Vec<Vec<u32>>,
+        config_json: &str,
+    ) -> PyResult<Bound<'py, PyDict>> {
+        if dates.len() != baskets.len() {
+            return Err(PyValueError::new_err("dates and baskets must have the same length"));
+        }
+        let config: StockConfig = serde_json::from_str(config_json).map_err(|e| PyValueError::new_err(e.to_string()))?;
+        let plan: BTreeMap<i32, Vec<u32>> = dates.into_iter().zip(baskets).collect();
+        let report = py
+            .detach(|| run_stocks(&self.bars, &plan, &config))
+            .map_err(PyValueError::new_err)?;
+        let out = PyDict::new(py);
+        out.set_item("date", report.daily.iter().map(|d| d.date).collect::<Vec<_>>())?;
+        out.set_item("equity", report.daily.iter().map(|d| d.equity).collect::<Vec<_>>())?;
+        out.set_item("invested", report.daily.iter().map(|d| d.invested).collect::<Vec<_>>())?;
+        out.set_item("holdings", report.daily.iter().map(|d| d.holdings).collect::<Vec<_>>())?;
+        out.set_item("cost", report.daily.iter().map(|d| d.cost).collect::<Vec<_>>())?;
+        let events: Vec<_> = report
+            .events
+            .iter()
+            .map(|e| (e.date, e.kind.name(), e.stock, e.shares, e.price, e.cost))
+            .collect();
+        out.set_item("events", events)?;
+        Ok(out)
+    }
+}
+
 #[pyfunction]
 fn expiry_date(contract_month: u32) -> PyResult<i32> {
     if !(1..=12).contains(&(contract_month % 100)) {
@@ -107,5 +181,6 @@ fn expiry_date(contract_month: u32) -> PyResult<i32> {
 #[pymodule]
 fn trading_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(expiry_date, m)?)?;
-    m.add_class::<Market>()
+    m.add_class::<Market>()?;
+    m.add_class::<StockMarket>()
 }

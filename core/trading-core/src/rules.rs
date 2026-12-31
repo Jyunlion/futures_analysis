@@ -51,7 +51,7 @@ pub fn official() -> &'static MarketRules {
     RULES.get_or_init(|| serde_json::from_str(include_str!("../rules/taifex.json")).expect("embedded rules are valid"))
 }
 
-fn rate_on(table: &[Rate], date: i32) -> f64 {
+pub(crate) fn rate_on(table: &[Rate], date: i32) -> f64 {
     table.iter().rev().find(|r| r.from <= date).unwrap_or(&table[0]).rate
 }
 
