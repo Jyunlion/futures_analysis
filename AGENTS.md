@@ -5,7 +5,7 @@ Single source of truth for every AI coding agent; `CLAUDE.md` and `.gemini/setti
 <!-- ai-workflow:project:start -->
 ## Project
 
-- **What it is:** Research, backtesting and later automated trading of swing strategies on Taiwan index futures (TX, MTX, TMF) and stock futures. Cash stocks belong to another project of the owner.
+- **What it is:** Research, backtesting and later automated trading of swing strategies on Taiwan index futures (TX, MTX, TMF), other futures and stock futures. Cash stocks belong to another project of the owner.
 - **Stack:** Go 1.27 downloads data and later runs schedules and services; Python 3.13 + Polars cleans data and does research; Rust 1.100 holds every trading rule and is exposed to Python through PyO3. Parts hand over data as Parquet described in `contracts/`.
 - **Layout:** see `docs/architecture.md`. `data/` and `artifacts/` are generated, never committed.
 
