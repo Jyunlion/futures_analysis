@@ -1,7 +1,9 @@
 import json
+from collections.abc import Callable
 from datetime import date
 from typing import Any
 
+import numpy as np
 import polars as pl
 
 from futures_research.dataset import load, load_partitions, split_bounds
@@ -10,7 +12,7 @@ from futures_research.revenue_futures import both_halves
 from futures_research.revenue_hedged import with_trading_costs
 from futures_research.revenue_low_volatility import past_volatility, rank_share, ranked_by, with_scores
 from futures_research.revenue_surprise import FIRST_MONTH, decision_calendar, dividend_factors, load_panel
-from futures_research.trend_hedge import adjusted_prices
+from futures_research.trend_hedge import Legs, adjusted_prices, statistics
 from futures_research.trust_buying import improvement, summary
 
 FINANCIAL_PREFIXES = ("28", "58", "60")
@@ -20,6 +22,9 @@ KNOWN_BY = {3: (0, 5, 15), 6: (0, 9, 15), 9: (0, 11, 15), 12: (1, 4, 30)}
 OLDEST_QUARTER = "16mo"
 MIDDLE_RANK = 0.5
 ATTEMPT = 32
+SEED = 20270102
+PLACEBOS = 199
+PLACEBO_P_VALUE = 0.05
 
 
 def account(statements: pl.DataFrame, name: str) -> pl.DataFrame:
@@ -79,16 +84,36 @@ def monthly_profitability(quarters: pl.DataFrame, calendar: pl.DataFrame) -> pl.
 
 
 def with_profitability_score(
-    table: pl.DataFrame, profitability: pl.DataFrame, volatility: pl.DataFrame
+    table: pl.DataFrame,
+    profitability: pl.DataFrame,
+    volatility: pl.DataFrame,
+    missing_rank: float = MIDDLE_RANK,
 ) -> pl.DataFrame:
     covered = pl.col("profitability").count().over("month")
-    share = (pl.col("profitability").rank("average").over("month") / covered).fill_null(MIDDLE_RANK)
+    share = (pl.col("profitability").rank("average").over("month") / covered).fill_null(missing_rank)
     parts = rank_share(pl.col("surprise")) + pl.col("calmness") + pl.col("profit_rank")
     return (
         with_scores(table, volatility)
         .join(profitability, on=["month", "stock_id"], how="left")
         .with_columns(share.alias("profit_rank"))
         .with_columns((parts / 3).alias("three_way"))
+        .sort("month", "stock_id")
+    )
+
+
+def swapped_between_companies(profitability: pl.DataFrame, rng: np.random.Generator) -> pl.DataFrame:
+    names = profitability["stock_id"].unique().sort()
+    donors = pl.DataFrame({"stock_id": names, "donor": names.gather(rng.permutation(len(names)))})
+    given = profitability.select(
+        "month", pl.col("stock_id").alias("donor"), pl.col("profitability").alias("given")
+    )
+    typical = given.group_by("donor").agg(pl.col("given").mean().alias("typical"))
+    return (
+        profitability.select("month", "stock_id")
+        .join(donors, on="stock_id")
+        .join(given, on=["month", "donor"], how="left")
+        .join(typical, on="donor")
+        .select("month", "stock_id", pl.coalesce("given", "typical").alias("profitability"))
         .sort("month", "stock_id")
     )
 
@@ -104,6 +129,22 @@ def rank_persistence(scored: pl.DataFrame) -> dict[str, float]:
     return {
         "month_to_month": pairs.select(pl.corr("profit_rank", "previous_rank")).item(),
         "with_calmness": known.select(pl.corr("profit_rank", "calmness")).item(),
+    }
+
+
+def survivorship_checks(
+    sharpe: float, base_sharpe: float, sharpe_of: Callable[..., float], profitability: pl.DataFrame
+) -> dict[str, Any]:
+    rng = np.random.default_rng(SEED)
+    placebos = [sharpe_of(swapped_between_companies(profitability, rng)) for _ in range(PLACEBOS)]
+    p_value = (1 + sum(placebo >= sharpe for placebo in placebos)) / (1 + PLACEBOS)
+    worst_case = sharpe_of(profitability, 1.0)
+    return {
+        "placebo_mean": float(np.mean(placebos)),
+        "placebo_p_value": p_value,
+        "missing_ranked_best": worst_case,
+        "beats_placebos": p_value < PLACEBO_P_VALUE,
+        "survives_worst_case": worst_case > base_sharpe,
     }
 
 
@@ -133,18 +174,37 @@ def main() -> None:
         prices, dividend_factors(both_halves("stock_dividend", "dividend_result")), calendar
     )
     quarters = quarterly_profitability(load_statements("stock_income"), load_statements("stock_balance"))
-    scored = with_profitability_score(table, monthly_profitability(quarters, calendar), volatility)
+    profitability = monthly_profitability(quarters, calendar).join(
+        table.select("month", "stock_id"), on=["month", "stock_id"], how="semi"
+    )
     adjusted = adjusted_prices()
-    base, base_trading = build_legs(ranked_by(scored, "blended"), adjusted, calendar, capped_weights)
-    legs, trading = build_legs(ranked_by(scored, "three_way"), adjusted, calendar, capped_weights)
-    report = {
+
+    def trade(scores: pl.DataFrame, name: str) -> tuple[Legs, dict[str, float]]:
+        return build_legs(ranked_by(scores, name), adjusted, calendar, capped_weights)
+
+    def three_way_sharpe(values: pl.DataFrame, missing_rank: float = MIDDLE_RANK) -> float:
+        scores = with_profitability_score(table, values, volatility, missing_rank)
+        return statistics(trade(scores, "three_way")[0].stock)["sharpe"]
+
+    scored = with_profitability_score(table, profitability, volatility)
+    base, base_trading = trade(scored, "blended")
+    legs, trading = trade(scored, "three_way")
+    checks = improvement(legs, base)
+    report: dict[str, Any] = {
         "attempt": ATTEMPT,
         "coverage": coverage(scored),
         "ranks": rank_persistence(scored),
         "without_profitability": summary(base, base_trading),
         "with_profitability": summary(legs, trading),
-        "improvement": improvement(legs, base),
+        "improvement": checks,
     }
+    if all(checks.values()):
+        report["survivorship"] = survivorship_checks(
+            statistics(legs.stock)["sharpe"],
+            statistics(base.stock)["sharpe"],
+            three_way_sharpe,
+            profitability,
+        )
     print(json.dumps(report, indent=2))
 
 

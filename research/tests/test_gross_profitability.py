@@ -1,11 +1,15 @@
 from datetime import date
 
+import numpy as np
 import polars as pl
 import pytest
 
 from futures_research.gross_profitability import (
+    PLACEBOS,
     monthly_profitability,
     quarterly_profitability,
+    survivorship_checks,
+    swapped_between_companies,
     with_profitability_score,
 )
 
@@ -101,3 +105,32 @@ def test_stocks_without_statements_keep_a_middle_rank() -> None:
     )
     assert scored["profit_rank"].to_list() == pytest.approx([1.0, 0.5, 0.5])
     assert scored["three_way"].to_list() == pytest.approx([5 / 9, (4 / 3 + 0.5) / 3, 2.5 / 3])
+
+
+def test_placebo_moves_whole_histories_and_keeps_who_has_statements() -> None:
+    months = [date(2010, 5, 1), date(2010, 6, 1)]
+    real = pl.DataFrame(
+        {
+            "month": [*months, *months, months[1]],
+            "stock_id": ["a", "a", "b", "b", "c"],
+            "profitability": [0.1, 0.2, 0.3, 0.4, 0.5],
+        }
+    )
+    for seed in range(5):
+        swapped = swapped_between_companies(real, np.random.default_rng(seed))
+        keys = ["month", "stock_id"]
+        assert swapped.select(keys).equals(real.sort(keys).select(keys))
+        assert set(swapped["profitability"].to_list()) <= set(real["profitability"].to_list())
+
+
+def test_survivorship_checks_need_real_profitability_to_win() -> None:
+    real = pl.DataFrame({"month": [date(2010, 5, 1)], "stock_id": ["a"], "profitability": [0.1]})
+
+    def sharpe_of(values: pl.DataFrame, missing_rank: float = 0.5) -> float:
+        return 0.7
+
+    good = survivorship_checks(0.9, 0.6, sharpe_of, real)
+    assert good["beats_placebos"] and good["survives_worst_case"]
+    assert good["placebo_p_value"] == pytest.approx(1 / (1 + PLACEBOS))
+    bad = survivorship_checks(0.7, 0.8, sharpe_of, real)
+    assert not bad["beats_placebos"] and not bad["survives_worst_case"]
