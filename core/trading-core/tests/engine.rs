@@ -1,5 +1,5 @@
 use std::collections::BTreeMap;
-use trading_core::{Bar, Config, EventKind, Report, Session, run};
+use trading_core::{Bar, Config, EventKind, MarketName, Report, Session, run};
 
 fn day(date: i32, contract: u32, prices: [f64; 4]) -> Bar {
     let [open, high, low, close] = prices;
@@ -26,9 +26,9 @@ fn night(date: i32, contract: u32, prices: [f64; 4]) -> Bar {
 
 fn free() -> Config {
     Config {
-        commission_per_lot: [0.0; 3],
-        slippage_points: 0.0,
-        slippage_rate: 0.0,
+        commission_per_lot: Some(vec![0.0; 3]),
+        slippage_points: Some(0.0),
+        slippage_rate: Some(0.0),
         cost_multiplier: 0.0,
         max_daily_loss: 1.0,
         max_trade_loss: 1.0,
@@ -145,7 +145,7 @@ fn adding_one_micro_contract_pays_for_one_contract_only() {
     ];
     let config = Config {
         initial_capital: 2_000_000.0,
-        commission_per_lot: [50.0, 25.0, 15.0],
+        commission_per_lot: Some(vec![50.0, 25.0, 15.0]),
         cost_multiplier: 1.0,
         rebalance_band: 0.0,
         allow_adding_to_losers: true,
@@ -285,4 +285,33 @@ fn rejects_bad_input() {
     assert!(run(&[bar, bar], &BTreeMap::new(), &free()).is_err());
     assert!(run(&[day(20240102, 202402, [f64::NAN; 4])], &BTreeMap::new(), &free()).is_err());
     assert!(run(&[bar], &targets(&[(20240102, f64::NAN)]), &free()).is_err());
+}
+
+#[test]
+fn gold_rolls_mid_month_and_pays_gold_costs() {
+    let bars = [
+        day(20080414, 200804, flat(3000.0)),
+        day(20080414, 200806, flat(3010.0)),
+        day(20080415, 200804, flat(3000.0)),
+        day(20080415, 200806, flat(3010.0)),
+    ];
+    let config = Config {
+        market: MarketName::Gold,
+        ..Config::default()
+    };
+    let start = [day(20080411, 200804, flat(3000.0)), day(20080411, 200806, flat(3010.0))];
+    let all: Vec<Bar> = start.into_iter().chain(bars).collect();
+    let report = run(&all, &targets(&[(20080411, 1.0), (20080414, 1.0)]), &config).unwrap();
+    assert_eq!(report.daily[1].units, 33);
+    assert_eq!(report.daily[1].cost, 3.0 * (50.0 + 1.0 + 150.0) + 3.0 * (15.0 + 0.0 + 15.0));
+    assert_eq!(report.daily[2].contract, 200806);
+}
+
+#[test]
+fn rejects_commissions_that_do_not_match_the_contract_sizes() {
+    let config = Config {
+        market: MarketName::Gold,
+        ..free()
+    };
+    assert!(run(&[], &targets(&[]), &config).is_err());
 }

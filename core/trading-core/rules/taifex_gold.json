@@ -1,0 +1,17 @@
+{
+  "roll": {"day_of_month": 15},
+  "assumed_costs": {"commission_per_lot": [50, 15], "slippage_points": 1, "slippage_rate": 0.0005},
+  "products": [
+    {"code": "TGF", "multiplier": 100, "listed": 20080128},
+    {"code": "TGF", "multiplier": 10, "listed": 20260701, "official": false, "source": "Contract cut from 10 taels to 1 tael, announced 2026-06-12 for early July 2026; exact day not confirmed: https://dolag.com.tw/taifex-gold-futures-small-contract.html"}
+  ],
+  "tax": [
+    {"from": 20060323, "rate": 0.0000025, "official": true, "source": "https://www.etax.nat.gov.tw/etwmain/tax-info/understanding/tax-saving-manual/national/future-transaction-tax/12B2ODn ; letter dates: https://www.esunsec.com.tw/futures/info/trading-tax"}
+  ],
+  "price_limit": [
+    {"from": 20080128, "rate": 0.15, "official": false, "source": "Taken from the USD gold contract: https://www.cnyes.com/gold/Taifex.aspx"}
+  ],
+  "margin": [
+    {"from": 20080128, "until": 99991231, "initial_rate": 0.15, "maintenance_rate": 0.115, "official": false, "source": "No history found; share of notional set at the level seen in December 2026 (22,000 on about 150,000)"}
+  ]
+}

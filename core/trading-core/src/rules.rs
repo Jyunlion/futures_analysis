@@ -1,9 +1,27 @@
 use serde::Deserialize;
 use std::sync::OnceLock;
 
-pub const PRODUCTS: usize = 3;
-pub const UNIT_VALUE: f64 = 10.0;
-pub const UNITS_PER_LOT: [i64; PRODUCTS] = [20, 5, 1];
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum MarketName {
+    #[default]
+    Taiex,
+    Gold,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RollRule {
+    BeforeThirdWednesday,
+    DayOfMonth(i32),
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct AssumedCosts {
+    pub commission_per_lot: Vec<f64>,
+    pub slippage_points: f64,
+    pub slippage_rate: f64,
+}
 
 #[derive(Debug, Deserialize)]
 pub struct Product {
@@ -34,6 +52,8 @@ pub struct MarginPeriod {
 
 #[derive(Debug, Deserialize)]
 pub struct MarketRules {
+    pub roll: RollRule,
+    pub assumed_costs: AssumedCosts,
     pub products: Vec<Product>,
     pub tax: Vec<Rate>,
     pub price_limit: Vec<Rate>,
@@ -46,9 +66,14 @@ pub struct Margin {
     pub maintenance_per_unit: f64,
 }
 
-pub fn official() -> &'static MarketRules {
-    static RULES: OnceLock<MarketRules> = OnceLock::new();
-    RULES.get_or_init(|| serde_json::from_str(include_str!("../rules/taifex.json")).expect("embedded rules are valid"))
+pub fn official(market: MarketName) -> &'static MarketRules {
+    static TAIEX: OnceLock<MarketRules> = OnceLock::new();
+    static GOLD: OnceLock<MarketRules> = OnceLock::new();
+    let (cell, text) = match market {
+        MarketName::Taiex => (&TAIEX, include_str!("../rules/taifex.json")),
+        MarketName::Gold => (&GOLD, include_str!("../rules/taifex_gold.json")),
+    };
+    cell.get_or_init(|| serde_json::from_str(text).expect("embedded rules are valid"))
 }
 
 pub(crate) fn rate_on(table: &[Rate], date: i32) -> f64 {
@@ -56,6 +81,22 @@ pub(crate) fn rate_on(table: &[Rate], date: i32) -> f64 {
 }
 
 impl MarketRules {
+    pub fn unit_value(&self) -> f64 {
+        self.smallest_multiplier() as f64
+    }
+
+    fn smallest_multiplier(&self) -> i64 {
+        self.products[self.products.len() - 1].multiplier
+    }
+
+    pub fn units_per_lot(&self, product: usize) -> i64 {
+        self.products[product].multiplier / self.smallest_multiplier()
+    }
+
+    pub fn no_lots(&self) -> Vec<i64> {
+        vec![0; self.products.len()]
+    }
+
     pub fn tax_rate(&self, date: i32) -> f64 {
         rate_on(&self.tax, date)
     }
@@ -70,8 +111,8 @@ impl MarketRules {
             .iter()
             .find(|m| m.from <= date && date <= m.until)
             .unwrap_or(&self.margin[0]);
-        let units = UNITS_PER_LOT[0] as f64;
-        let notional = price * UNIT_VALUE;
+        let units = self.units_per_lot(0) as f64;
+        let notional = price * self.unit_value();
         Margin {
             initial_per_unit: (period.initial / units).max(period.initial_rate * notional),
             maintenance_per_unit: (period.maintenance / units).max(period.maintenance_rate * notional),
@@ -79,59 +120,75 @@ impl MarketRules {
     }
 
     pub fn smallest_unit(&self, date: i32, current_products: bool) -> i64 {
-        (0..PRODUCTS)
+        (0..self.products.len())
             .filter(|&i| current_products || self.products[i].listed <= date)
-            .map(|i| UNITS_PER_LOT[i])
+            .map(|i| self.units_per_lot(i))
             .min()
-            .unwrap_or(UNITS_PER_LOT[0])
+            .unwrap_or(self.units_per_lot(0))
     }
-}
 
-pub fn lots(units: i64) -> [i64; PRODUCTS] {
-    let mut rest = units;
-    UNITS_PER_LOT.map(|size| {
-        let count = rest / size;
-        rest %= size;
-        count
-    })
-}
+    pub fn lots(&self, units: i64) -> Vec<i64> {
+        let mut rest = units;
+        (0..self.products.len())
+            .map(|i| {
+                let size = self.units_per_lot(i);
+                let count = rest / size;
+                rest %= size;
+                count
+            })
+            .collect()
+    }
 
-pub fn units_of(lots: [i64; PRODUCTS]) -> i64 {
-    lots.iter().zip(UNITS_PER_LOT).map(|(count, size)| count * size).sum()
-}
+    pub fn units_of(&self, lots: &[i64]) -> i64 {
+        lots.iter().enumerate().map(|(i, count)| count * self.units_per_lot(i)).sum()
+    }
 
-pub fn adjusted_lots(held: [i64; PRODUCTS], units: i64) -> [i64; PRODUCTS] {
-    let current = units_of(held);
-    if current == 0 || units.signum() != current.signum() {
-        return lots(units);
-    }
-    if units.abs() >= current.abs() {
-        return add(held, lots(units - current));
-    }
-    let direction = current.signum();
-    let mut left = held;
-    let mut rest = (current - units).abs();
-    for i in 0..PRODUCTS {
-        let closed = left[i].abs().min(rest / UNITS_PER_LOT[i]);
-        left[i] -= closed * direction;
-        rest -= closed * UNITS_PER_LOT[i];
-    }
-    match (0..PRODUCTS).rev().find(|&i| rest > 0 && left[i] != 0) {
-        Some(split) => {
-            left[split] -= direction;
-            add(left, lots((UNITS_PER_LOT[split] - rest) * direction))
+    pub fn adjusted_lots(&self, held: &[i64], units: i64) -> Vec<i64> {
+        let current = self.units_of(held);
+        if current == 0 || units.signum() != current.signum() {
+            return self.lots(units);
         }
-        None => left,
+        if units.abs() >= current.abs() {
+            return add(held, &self.lots(units - current));
+        }
+        let direction = current.signum();
+        let mut left = held.to_vec();
+        let mut rest = (current - units).abs();
+        for (i, count) in left.iter_mut().enumerate() {
+            let size = self.units_per_lot(i);
+            let closed = count.abs().min(rest / size);
+            *count -= closed * direction;
+            rest -= closed * size;
+        }
+        match (0..left.len()).rev().find(|&i| rest > 0 && left[i] != 0) {
+            Some(split) => {
+                left[split] -= direction;
+                add(&left, &self.lots((self.units_per_lot(split) - rest) * direction))
+            }
+            None => left,
+        }
     }
 }
 
-fn add(first: [i64; PRODUCTS], second: [i64; PRODUCTS]) -> [i64; PRODUCTS] {
-    std::array::from_fn(|i| first[i] + second[i])
+fn add(first: &[i64], second: &[i64]) -> Vec<i64> {
+    first.iter().zip(second).map(|(a, b)| a + b).collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn taiex() -> &'static MarketRules {
+        official(MarketName::Taiex)
+    }
+
+    fn lots(units: i64) -> Vec<i64> {
+        taiex().lots(units)
+    }
+
+    fn adjusted_lots<const N: usize>(held: [i64; N], units: i64) -> Vec<i64> {
+        taiex().adjusted_lots(&held, units)
+    }
 
     #[test]
     fn splits_units_into_largest_contracts() {
@@ -163,10 +220,10 @@ mod tests {
     fn adjusted_lots_always_add_up_without_opposite_positions() {
         for start in -60..=60 {
             for middle in -60..=60 {
-                let held = adjusted_lots(lots(start), middle);
+                let held = taiex().adjusted_lots(&lots(start), middle);
                 for end in [-41, -7, 0, 3, 19, 20, 44] {
-                    let after = adjusted_lots(held, end);
-                    assert_eq!(units_of(after), end);
+                    let after = taiex().adjusted_lots(&held, end);
+                    assert_eq!(taiex().units_of(&after), end);
                     assert!(after.iter().all(|&count| count * end.signum() >= 0));
                 }
             }
@@ -175,14 +232,13 @@ mod tests {
 
     #[test]
     fn product_multipliers_match_units() {
-        for (product, units) in official().products.iter().zip(UNITS_PER_LOT) {
-            assert_eq!(product.multiplier as f64, units as f64 * UNIT_VALUE);
-        }
+        assert_eq!((0..3).map(|i| taiex().units_per_lot(i)).collect::<Vec<_>>(), [20, 5, 1]);
+        assert_eq!(taiex().unit_value(), 10.0);
     }
 
     #[test]
     fn uses_the_rate_of_the_day() {
-        let rules = official();
+        let rules = taiex();
         assert_eq!(rules.tax_rate(20000429), 0.0005);
         assert_eq!(rules.tax_rate(20000502), 0.00025);
         assert_eq!(rules.tax_rate(20051230), 0.00025);
@@ -195,19 +251,30 @@ mod tests {
 
     #[test]
     fn margin_periods_are_contiguous() {
-        let periods = &official().margin;
+        let periods = &taiex().margin;
         for pair in periods.windows(2) {
             assert!(pair[1].from > pair[0].until && pair[1].from - pair[0].until < 100);
         }
-        assert_eq!(official().margin(20100601, 7500.0).initial_per_unit * 20.0, 77000.0);
+        assert_eq!(taiex().margin(20100601, 7500.0).initial_per_unit * 20.0, 77000.0);
     }
 
     #[test]
     fn micro_contract_only_after_listing() {
-        let rules = official();
+        let rules = taiex();
         assert_eq!(rules.smallest_unit(20000104, false), 20);
         assert_eq!(rules.smallest_unit(20240726, false), 5);
         assert_eq!(rules.smallest_unit(20240729, false), 1);
         assert_eq!(rules.smallest_unit(20000104, true), 1);
+    }
+
+    #[test]
+    fn gold_uses_its_own_contract_sizes_and_tax() {
+        let gold = official(MarketName::Gold);
+        assert_eq!(gold.unit_value(), 10.0);
+        assert_eq!(gold.lots(27), [2, 7]);
+        assert_eq!(gold.adjusted_lots(&[2, 0], 15), [1, 5]);
+        assert_eq!(gold.tax_rate(20080128), 0.0000025);
+        assert_eq!(gold.smallest_unit(20080128, false), 10);
+        assert!((gold.margin(20100104, 4000.0).initial_per_unit - 6000.0).abs() < 1e-9);
     }
 }

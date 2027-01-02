@@ -1,4 +1,6 @@
-use ::trading_core::{Bar, Config, Session, StockBar, StockConfig, run, run_stocks, third_wednesday};
+use ::trading_core::{
+    Bar, Config, MarketName, Session, StockBar, StockConfig, official, roll_date, run, run_stocks, third_wednesday,
+};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
@@ -170,17 +172,29 @@ impl StockMarket {
     }
 }
 
+fn check_month(contract_month: u32) -> PyResult<()> {
+    if (1..=12).contains(&(contract_month % 100)) {
+        return Ok(());
+    }
+    Err(PyValueError::new_err(format!("invalid contract month {contract_month}")))
+}
+
 #[pyfunction]
 fn expiry_date(contract_month: u32) -> PyResult<i32> {
-    if !(1..=12).contains(&(contract_month % 100)) {
-        return Err(PyValueError::new_err(format!("invalid contract month {contract_month}")));
-    }
+    check_month(contract_month)?;
     Ok(third_wednesday(contract_month))
+}
+
+#[pyfunction]
+fn gold_roll_date(contract_month: u32) -> PyResult<i32> {
+    check_month(contract_month)?;
+    Ok(roll_date(official(MarketName::Gold).roll, contract_month, 0))
 }
 
 #[pymodule]
 fn trading_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(expiry_date, m)?)?;
+    m.add_function(wrap_pyfunction!(gold_roll_date, m)?)?;
     m.add_class::<Market>()?;
     m.add_class::<StockMarket>()
 }

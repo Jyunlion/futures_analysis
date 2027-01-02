@@ -1,4 +1,5 @@
 import json
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 from typing import Any
@@ -25,11 +26,15 @@ def to_int_dates(column: str = "date") -> pl.Expr:
     return pl.col(column).dt.strftime("%Y%m%d").cast(pl.Int32)
 
 
-def expiry(contract_month: str = "contract_month") -> pl.Expr:
+def expiry() -> pl.Expr:
+    return contract_date(trading_core.expiry_date)
+
+
+def contract_date(rule: Callable[[int], int]) -> pl.Expr:
     return (
-        pl.col(contract_month)
+        pl.col("contract_month")
         .cast(pl.UInt32)
-        .map_elements(trading_core.expiry_date, return_dtype=pl.Int32)
+        .map_elements(rule, return_dtype=pl.Int32)
         .cast(pl.String)
         .str.to_date("%Y%m%d")
     )
@@ -68,9 +73,16 @@ class Backtester:
         return Result(daily, events)
 
 
-def continuous_close(bars: pl.DataFrame, roll_days_before_expiry: int = 2) -> pl.DataFrame:
+def gold_roll_day() -> pl.Expr:
+    return contract_date(trading_core.gold_roll_date)
+
+
+def continuous_close(
+    bars: pl.DataFrame, roll_days_before_expiry: int = 2, roll_day: pl.Expr | None = None
+) -> pl.DataFrame:
     day = bars.filter((pl.col("session") == "position") & (pl.col("volume") > 0))
-    roll_day = expiry() - pl.duration(days=roll_days_before_expiry)
+    if roll_day is None:
+        roll_day = expiry() - pl.duration(days=roll_days_before_expiry)
     marked = day.with_columns(
         roll_day.alias("roll_day"),
         pl.when(pl.col("settlement") > 0).then("settlement").otherwise("close").alias("mark"),
