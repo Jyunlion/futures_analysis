@@ -1,6 +1,6 @@
 use crate::calendar::roll_date;
 use crate::market::{Bar, TradingDate, group_by_date};
-use crate::rules::{Margin, MarketRules, PRODUCTS, UNIT_VALUE, UNITS_PER_LOT, adjusted_lots, official};
+use crate::rules::{AssumedCosts, Margin, MarketName, MarketRules, official};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 
@@ -8,9 +8,10 @@ use std::collections::BTreeMap;
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
     pub initial_capital: f64,
-    pub commission_per_lot: [f64; PRODUCTS],
-    pub slippage_points: f64,
-    pub slippage_rate: f64,
+    pub market: MarketName,
+    pub commission_per_lot: Option<Vec<f64>>,
+    pub slippage_points: Option<f64>,
+    pub slippage_rate: Option<f64>,
     pub cost_multiplier: f64,
     pub roll_days_before_expiry: i32,
     pub current_products: bool,
@@ -29,9 +30,10 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             initial_capital: 1_000_000.0,
-            commission_per_lot: [50.0, 25.0, 15.0],
-            slippage_points: 2.0,
-            slippage_rate: 0.0001,
+            market: MarketName::default(),
+            commission_per_lot: None,
+            slippage_points: None,
+            slippage_rate: None,
             cost_multiplier: 1.0,
             roll_days_before_expiry: 2,
             current_products: true,
@@ -49,10 +51,23 @@ impl Default for Config {
 }
 
 impl Config {
+    fn costs(&self) -> AssumedCosts {
+        let assumed = official(self.market).assumed_costs.clone();
+        AssumedCosts {
+            commission_per_lot: self.commission_per_lot.clone().unwrap_or(assumed.commission_per_lot),
+            slippage_points: self.slippage_points.unwrap_or(assumed.slippage_points),
+            slippage_rate: self.slippage_rate.unwrap_or(assumed.slippage_rate),
+        }
+    }
+
     fn validate(&self) -> Result<(), String> {
         let fraction = |v: f64| v > 0.0 && v <= 1.0;
-        if !(self.initial_capital > 0.0 && self.cost_multiplier >= 0.0 && self.slippage_points >= 0.0) {
+        let costs = self.costs();
+        if !(self.initial_capital > 0.0 && self.cost_multiplier >= 0.0 && costs.slippage_points >= 0.0) {
             return Err("capital must be positive and costs must not be negative".into());
+        }
+        if costs.commission_per_lot.len() != official(self.market).products.len() {
+            return Err("commission_per_lot needs one value for each contract size".into());
         }
         if ![
             self.max_drawdown,
@@ -127,12 +142,13 @@ pub struct Report {
 struct Account<'a> {
     config: &'a Config,
     rules: &'a MarketRules,
+    costs: AssumedCosts,
     equity: f64,
     peak: f64,
     day_start: f64,
     trade_start: f64,
     units: i64,
-    lots: [i64; PRODUCTS],
+    lots: Vec<i64>,
     contract: u32,
     mark: f64,
     cost_today: f64,
@@ -150,7 +166,7 @@ pub fn run(bars: &[Bar], targets: &BTreeMap<i32, f64>, config: &Config) -> Resul
         return Err("targets must be finite".into());
     }
     let dates = group_by_date(bars)?;
-    let mut account = Account::new(config, official());
+    let mut account = Account::new(config, official(config.market));
     let mut report = Report::default();
     let mut decision: Option<f64> = None;
     let mut previous_marks: BTreeMap<u32, f64> = BTreeMap::new();
@@ -191,12 +207,13 @@ impl<'a> Account<'a> {
         Self {
             config,
             rules,
+            costs: config.costs(),
             equity,
             peak: equity,
             day_start: equity,
             trade_start: equity,
             units: 0,
-            lots: [0; PRODUCTS],
+            lots: rules.no_lots(),
             contract: 0,
             mark: 0.0,
             cost_today: 0.0,
@@ -219,7 +236,7 @@ impl<'a> Account<'a> {
     }
 
     fn move_mark(&mut self, price: f64) {
-        self.equity += self.units as f64 * UNIT_VALUE * (price - self.mark);
+        self.equity += self.units as f64 * self.rules.unit_value() * (price - self.mark);
         self.mark = price;
     }
 
@@ -234,23 +251,22 @@ impl<'a> Account<'a> {
         });
     }
 
-    fn trading_cost(&self, date: i32, after: [i64; PRODUCTS], price: f64) -> f64 {
-        let slippage = self.config.slippage_points.max(price * self.config.slippage_rate);
+    fn trading_cost(&self, date: i32, after: &[i64], price: f64) -> f64 {
+        let slippage = self.costs.slippage_points.max(price * self.costs.slippage_rate);
         let mut total = 0.0;
-        for i in 0..PRODUCTS {
+        for (i, commission) in self.costs.commission_per_lot.iter().enumerate() {
             let count = (after[i] - self.lots[i]).abs() as f64;
-            let value = price * UNITS_PER_LOT[i] as f64 * UNIT_VALUE;
-            let tax = (value * self.rules.tax_rate(date)).round();
-            let slip = slippage * UNITS_PER_LOT[i] as f64 * UNIT_VALUE;
-            total += count * (self.config.commission_per_lot[i] + tax + slip);
+            let multiplier = self.rules.products[i].multiplier as f64;
+            let tax = (price * multiplier * self.rules.tax_rate(date)).round();
+            total += count * (commission + tax + slippage * multiplier);
         }
         total * self.config.cost_multiplier
     }
 
     fn execute(&mut self, date: i32, units: i64, contract: u32, price: f64, kind: EventKind) {
         self.mark = price;
-        let lots = adjusted_lots(self.lots, units);
-        let cost = self.trading_cost(date, lots, price);
+        let lots = self.rules.adjusted_lots(&self.lots, units);
+        let cost = self.trading_cost(date, &lots, price);
         let opens_trade = self.units == 0 || self.units.signum() != units.signum();
         if opens_trade && kind != EventKind::Roll {
             self.trade_start = self.equity;
@@ -292,7 +308,7 @@ impl<'a> Account<'a> {
             return;
         }
         let long = self.units > 0;
-        let per_point = self.units as f64 * UNIT_VALUE;
+        let per_point = self.units as f64 * self.rules.unit_value();
         let equity_at = |price: f64| self.equity + per_point * (price - self.mark);
         let (floor, kind) = self.stop_floor(date);
         let worst = if long { bar.low } else { bar.high };
@@ -328,8 +344,8 @@ impl<'a> Account<'a> {
         if self.units != 0 {
             match trading.day.get(&self.contract) {
                 Some(bar) if bar.traded() => {
-                    let through =
-                        self.equity + self.units as f64 * UNIT_VALUE * (bar.open - self.mark) <= self.stop_floor(date).0;
+                    let through = self.equity + self.units as f64 * self.rules.unit_value() * (bar.open - self.mark)
+                        <= self.stop_floor(date).0;
                     if through || self.exit_pending.is_some() {
                         self.run_session(date, bar, previous);
                         return true;
@@ -339,7 +355,7 @@ impl<'a> Account<'a> {
                 None => {
                     self.record(date, EventKind::Expired, self.contract, -self.units, self.mark, 0.0);
                     self.units = 0;
-                    self.lots = [0; PRODUCTS];
+                    self.lots = self.rules.no_lots();
                 }
             }
         }
@@ -359,14 +375,14 @@ impl<'a> Account<'a> {
         trading
             .day
             .values()
-            .filter(|b| b.traded() && date < roll_date(b.contract, self.config.roll_days_before_expiry))
+            .filter(|b| b.traded() && date < roll_date(self.rules.roll, b.contract, self.config.roll_days_before_expiry))
             .map(|b| b.contract)
             .min()
     }
 
     fn desired_units(&mut self, date: i32, target: f64, bar: &Bar, trading: &TradingDate) -> i64 {
         let equity = match trading.day.get(&self.contract) {
-            Some(held) if self.units != 0 => self.equity + self.units as f64 * UNIT_VALUE * (held.open - self.mark),
+            Some(held) if self.units != 0 => self.equity + self.units as f64 * self.rules.unit_value() * (held.open - self.mark),
             _ => self.equity,
         };
         let margin = self.rules.margin(date, bar.open);
@@ -397,7 +413,7 @@ impl<'a> Account<'a> {
             return 0;
         }
         let leverage = target.abs().min(self.config.max_leverage);
-        let wanted = (leverage * equity / (bar.open * UNIT_VALUE)) as i64;
+        let wanted = (leverage * equity / (bar.open * self.rules.unit_value())) as i64;
         let size = round(wanted.min(margin_units).max(0)) * direction;
         self.apply_position_rules(size, equity)
     }

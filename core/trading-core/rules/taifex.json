@@ -1,4 +1,6 @@
 {
+  "roll": "before_third_wednesday",
+  "assumed_costs": {"commission_per_lot": [50, 25, 15], "slippage_points": 2, "slippage_rate": 0.0001},
   "products": [
     {"code": "TX", "multiplier": 200, "listed": 19980721},
     {"code": "MTX", "multiplier": 50, "listed": 20010409},
