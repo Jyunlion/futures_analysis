@@ -66,6 +66,7 @@
 - 額外回報（不影響判定）：毛利率前後月名次相關、與低波動的相關、每月換股與成本。
 
 ### 下載與接手須知
+- **第 40 題進度**：小樣本用 `dl.sh statement_sample_cfg.json`（100 檔 × 2 種報表），抓完後在 `research/` 執行 `uv run python /mnt/project-files/ingest-resume/statement_quality.py` 對照合格條件；合格才用 `dl.sh statement_train_cfg.json` 抓完 480 檔，再執行 `uv run python -m futures_research.gross_profitability`。2027-01-02 08:59（台北）抓到 10 檔損益表就被擋；這 10 檔的毛利等式 100% 相符，單季營收與月營收合計 96% 相差 5% 以內。
 - 下載設定與腳本在 `/mnt/project-files/ingest-resume/`：先在 `ingest/` 執行 `go build -o /tmp/ingest ./cmd/ingest`，再執行 `dl.sh <設定檔>`。腳本每次最多等 9.5 分鐘，再執行一次就會接著等；被擋（402）就停，等下一次排程。投信資料 502 檔花了約 40 小時，每次能抓 0～95 檔。
 - 換容器時解開 `/mnt/project-files/bronze-snapshot/` 的兩個 tar 到 `data/`（`bronze-2026-12-31.tar` 與 `stock_institutional-2027-01-02.tar`）。要續抓同一份資料時，先把 `raw-backup/` 對應的資料夾與 `manifest.json` 複製到 `data/raw/`。
 - 併入 `develop` 或換容器後，先到 `research/` 執行 `uv sync --reinstall-package trading-core`，否則可能沿用舊版交易核心。
